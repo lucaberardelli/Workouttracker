@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, Text, View, Pressable, TextInput } from 'react-native';
+import { Linking, ScrollView, Text, View, Pressable, TextInput } from 'react-native';
 import { PremiumCard } from '../components/PremiumCard';
 import type { WorkoutApp } from '../hooks/useWorkoutApp';
 import { styles } from '../styles';
@@ -251,6 +251,14 @@ export function AccountScreen({ app }: { app: WorkoutApp }) {
             </Pressable>
           </View>
         )}
+        <Pressable
+          style={{ marginTop: 28, alignItems: 'center', paddingVertical: 8 }}
+          onPress={() => { void Linking.openURL('https://lucaberardelli.github.io/workout-tracker-pro-legal/privacy'); }}
+        >
+          <Text style={[styles.activityDate, { textDecorationLine: 'underline' }]}>
+            Informativa sulla privacy
+          </Text>
+        </Pressable>
       </View>
     </ScrollView>
   );
