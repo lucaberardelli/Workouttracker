@@ -1,0 +1,214 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  STORAGE_KEY, CUSTOM_EXERCISES_KEY, TEMPLATES_KEY,
+  SCHEMA_VERSION_KEY, PRE_MIGRATION_BACKUP_KEY, CORRUPT_BACKUP_KEY,
+} from '../constants';
+import type { LibraryExercise, WorkoutSession, WorkoutTemplate } from '../types';
+import { normalizeSessions } from '../logic/sessions';
+import { emptyMeta } from '../cloud/syncEngine';
+import type { SyncMeta } from '../cloud/syncEngine';
+
+// Unico punto dell’app che parla con AsyncStorage.
+// In futuro (Supabase / sincronizzazione) basterà cambiare questo file.
+
+// Versione del formato dei dati salvati. Quando il formato cambia, aumenta questo numero
+// e aggiungi il passaggio corrispondente in migrate().
+export const CURRENT_SCHEMA_VERSION = 2;
+
+export type LoadedData = {
+  sessions: WorkoutSession[];
+  customExercises: LibraryExercise[];
+  templates: WorkoutTemplate[];
+  sessionsError: boolean;
+};
+
+// Aggiornamento dei dati salvati: prima di toccare qualcosa si conserva una copia dell’originale.
+async function migrate(): Promise<void> {
+  const storedVersion = Number(await AsyncStorage.getItem(SCHEMA_VERSION_KEY)) || 0;
+  if (storedVersion >= CURRENT_SCHEMA_VERSION) return;
+
+  // Dalla versione 0/1 alla 2: i dati vengono ripuliti e salvati in formato sicuro.
+  const raw = await AsyncStorage.getItem(STORAGE_KEY);
+  if (raw) {
+    const existingBackup = await AsyncStorage.getItem(PRE_MIGRATION_BACKUP_KEY);
+    if (!existingBackup) {
+      await AsyncStorage.setItem(PRE_MIGRATION_BACKUP_KEY, raw);
+    }
+    try {
+      const cleaned = normalizeSessions(JSON.parse(raw));
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
+    } catch (error) {
+      // Dati illeggibili: non si segna la migrazione come fatta, si riprova al prossimo avvio.
+      console.error('Migrazione dati non riuscita:', error);
+      return;
+    }
+  }
+  await AsyncStorage.setItem(SCHEMA_VERSION_KEY, String(CURRENT_SCHEMA_VERSION));
+}
+
+async function loadSessions(): Promise<WorkoutSession[]> {
+  const raw = await AsyncStorage.getItem(STORAGE_KEY);
+  if (!raw) return [];
+  try {
+    return normalizeSessions(JSON.parse(raw));
+  } catch (error) {
+    // Dati illeggibili: li conserviamo prima che un nuovo salvataggio li sovrascriva.
+    try {
+      await AsyncStorage.setItem(CORRUPT_BACKUP_KEY, raw);
+    } catch (backupError) {
+      console.error('Copia di sicurezza non riuscita:', backupError);
+    }
+    throw error;
+  }
+}
+
+async function loadCustomExercises(): Promise<LibraryExercise[]> {
+  try {
+    const raw = await AsyncStorage.getItem(CUSTOM_EXERCISES_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(e => !!e && typeof e.name === 'string' && typeof e.group === 'string')
+      .map(e => ({ name: String(e.name), group: String(e.group), custom: true }));
+  } catch (error) {
+    console.error('Errore nel caricamento degli esercizi personalizzati:', error);
+    return [];
+  }
+}
+
+async function loadTemplates(): Promise<WorkoutTemplate[]> {
+  try {
+    const raw = await AsyncStorage.getItem(TEMPLATES_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(t => !!t && typeof t.id === 'string' && typeof t.name === 'string' && Array.isArray(t.exercises))
+      .map(t => ({
+        id: String(t.id),
+        name: String(t.name),
+        exercises: (t.exercises as unknown[])
+          .filter((e): e is { name: string; sets?: unknown } =>
+            !!e && typeof (e as { name?: unknown }).name === 'string')
+          .map(e => ({ name: e.name, sets: Math.max(1, Number(e.sets) || 1) })),
+      }));
+  } catch (error) {
+    console.error('Errore nel caricamento delle schede:', error);
+    return [];
+  }
+}
+
+export async function loadAllData(): Promise<LoadedData> {
+  try {
+    await migrate();
+  } catch (error) {
+    console.error('Errore durante l’aggiornamento dei dati:', error);
+  }
+
+  let sessions: WorkoutSession[] = [];
+  let sessionsError = false;
+  try {
+    sessions = await loadSessions();
+  } catch (error) {
+    console.error('Errore nel caricamento degli allenamenti:', error);
+    sessionsError = true;
+  }
+  const customExercises = await loadCustomExercises();
+  const templates = await loadTemplates();
+  return { sessions, customExercises, templates, sessionsError };
+}
+
+export async function saveSessions(list: WorkoutSession[]): Promise<void> {
+  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+}
+
+export async function saveCustomExercises(list: LibraryExercise[]): Promise<void> {
+  await AsyncStorage.setItem(CUSTOM_EXERCISES_KEY, JSON.stringify(list));
+}
+
+export async function saveTemplates(list: WorkoutTemplate[]): Promise<void> {
+  await AsyncStorage.setItem(TEMPLATES_KEY, JSON.stringify(list));
+}
+
+// Cancella tutto, comprese le copie di sicurezza.
+export async function clearAllData(): Promise<void> {
+  await Promise.all([
+    AsyncStorage.removeItem(STORAGE_KEY),
+    AsyncStorage.removeItem(CUSTOM_EXERCISES_KEY),
+    AsyncStorage.removeItem(TEMPLATES_KEY),
+    AsyncStorage.removeItem(SCHEMA_VERSION_KEY),
+    AsyncStorage.removeItem(PRE_MIGRATION_BACKUP_KEY),
+    AsyncStorage.removeItem(CORRUPT_BACKUP_KEY),
+  ]);
+}
+
+// ---- Stato della sincronizzazione (per account) ----
+const SYNC_META_PREFIX = '@workout_tracker_pro_sync_meta_';
+const LAST_USER_KEY = '@workout_tracker_pro_last_user_id';
+
+export async function loadSyncMeta(userId: string): Promise<SyncMeta> {
+  try {
+    const raw = await AsyncStorage.getItem(SYNC_META_PREFIX + userId);
+    if (!raw) return emptyMeta();
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.sessions === 'object' && typeof parsed.templates === 'object'
+      && typeof parsed.customExercises === 'object') {
+      return parsed as SyncMeta;
+    }
+  } catch (error) {
+    console.error('Errore lettura stato sincronizzazione:', error);
+  }
+  return emptyMeta();
+}
+
+export async function saveSyncMeta(userId: string, meta: SyncMeta): Promise<void> {
+  await AsyncStorage.setItem(SYNC_META_PREFIX + userId, JSON.stringify(meta));
+}
+
+export async function clearSyncMeta(userId: string): Promise<void> {
+  await AsyncStorage.removeItem(SYNC_META_PREFIX + userId);
+}
+
+// Ricorda a quale account appartengono i dati di questo dispositivo.
+export async function getLastUserId(): Promise<string | null> {
+  return AsyncStorage.getItem(LAST_USER_KEY);
+}
+
+export async function setLastUserId(userId: string): Promise<void> {
+  await AsyncStorage.setItem(LAST_USER_KEY, userId);
+}
+
+// ---- Versioni sostituite durante la sincronizzazione (copia di sicurezza) ----
+const CONFLICTS_PREFIX = '@workout_tracker_pro_conflicts_';
+
+export type ConflictRecord = { collection: string; key: string; at: number; data: unknown };
+
+export async function loadConflicts(userId: string): Promise<ConflictRecord[]> {
+  try {
+    const raw = await AsyncStorage.getItem(CONFLICTS_PREFIX + userId);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ConflictRecord[]) : [];
+  } catch (error) {
+    console.error('Errore lettura versioni conservate:', error);
+    return [];
+  }
+}
+
+// Aggiunge le versioni sostituite (ne teniamo al massimo 100) e ritorna quante sono conservate.
+export async function appendConflicts(userId: string, entries: ConflictRecord[]): Promise<number> {
+  const current = await loadConflicts(userId);
+  const next = [...current, ...entries].slice(-100);
+  await AsyncStorage.setItem(CONFLICTS_PREFIX + userId, JSON.stringify(next));
+  return next.length;
+}
+
+export async function clearConflicts(userId: string): Promise<void> {
+  await AsyncStorage.removeItem(CONFLICTS_PREFIX + userId);
+}
+
+// Dimentica a quale account appartenevano i dati di questo dispositivo (dopo l'eliminazione dell'account).
+export async function clearLastUserId(): Promise<void> {
+  await AsyncStorage.removeItem(LAST_USER_KEY);
+}

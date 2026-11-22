@@ -1,20 +1,46 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { StatusBar } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { styles } from './src/styles';
+import { useWorkoutApp } from './src/hooks/useWorkoutApp';
+import { HomeScreen } from './src/screens/HomeScreen';
+import { HistoryScreen } from './src/screens/HistoryScreen';
+import { DetailScreen } from './src/screens/DetailScreen';
+import { StatsScreen } from './src/screens/StatsScreen';
+import { TemplatesScreen } from './src/screens/TemplatesScreen';
+import { LibraryScreen } from './src/screens/LibraryScreen';
+import { DataScreen } from './src/screens/DataScreen';
+import { AccountScreen } from './src/screens/AccountScreen';
+import { WorkoutScreen } from './src/screens/WorkoutScreen';
 
 export default function App() {
+  const app = useWorkoutApp();
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <SafeAreaProvider>
+    <SafeAreaView style={styles.safe}>
+      <StatusBar barStyle="light-content" />
+
+      {app.screen === 'home' ? (
+        <HomeScreen app={app} />
+      ) : app.screen === 'history' ? (
+        <HistoryScreen app={app} />
+      ) : app.screen === 'detail' ? (
+        <DetailScreen app={app} />
+      ) : app.screen === 'stats' ? (
+        <StatsScreen app={app} />
+      ) : app.screen === 'templates' ? (
+        <TemplatesScreen app={app} />
+      ) : app.screen === 'library' ? (
+        <LibraryScreen app={app} />
+      ) : app.screen === 'data' ? (
+        <DataScreen app={app} />
+      ) : app.screen === 'account' ? (
+        <AccountScreen app={app} />
+      ) : (
+        <WorkoutScreen app={app} />
+      )}
+    </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
