@@ -31,6 +31,11 @@
       "resizeMode": "contain",
       "backgroundColor": "#10150B"
     },
-    "scheme": "workouttrackerpro"
+    "scheme": "workouttrackerpro",
+    "extra": {
+      "eas": {
+        "projectId": "01b4e6ca-8d40-4a86-a4db-457f2c48faf5"
+      }
+    }
   }
 }
