@@ -9,6 +9,7 @@ import { Alert } from '../utils/alert';
 import * as storage from '../storage/storage';
 import { useCloudSync } from './useCloudSync';
 import { FREE_TEMPLATE_LIMIT } from '../premium/premium';
+import { fetchServerSubscription } from '../premium/subscription';
 
 export function useWorkoutApp() {
   const [screen, setScreen] = useState<
@@ -33,7 +34,10 @@ export function useWorkoutApp() {
   const [selectedStatName, setSelectedStatName] = useState<string | null>(null);
   const [chartMode, setChartMode] = useState<'maxWeight' | 'volume'>('maxWeight');
   // Premium: nelle versioni di sviluppo è attivo di default; nelle versioni pubblicate è disattivo finché non ci sono gli acquisti.
-  const [isPremium, setIsPremium] = useState<boolean>(__DEV__);
+  const [devOverridePremium, setDevOverridePremium] = useState<boolean | null>(__DEV__ ? true : null);
+  const [serverPremium, setServerPremium] = useState<boolean>(false);
+  const isPremium = devOverridePremium !== null ? devOverridePremium : serverPremium;
+  const setIsPremium = (v: boolean) => setDevOverridePremium(v);
   const [pickerGroup, setPickerGroup] = useState<string>('Tutti');
   const [libSearch, setLibSearch] = useState('');
   const [libGroup, setLibGroup] = useState<string>('Tutti');
@@ -523,10 +527,24 @@ export function useWorkoutApp() {
     enabled: isPremium,
   });
 
+  async function refreshSubscription() {
+    if (!cloud.user) {
+      setServerPremium(false);
+      return;
+    }
+    const sub = await fetchServerSubscription(cloud.user.id);
+    setServerPremium(sub.isPremium);
+  }
+
+  useEffect(() => {
+    void refreshSubscription();
+  }, [cloud.user?.id]);
+
   return {
     cloud,
     isPremium,
     setIsPremium,
+    refreshSubscription,
     screen,
     setScreen,
     workoutName,
