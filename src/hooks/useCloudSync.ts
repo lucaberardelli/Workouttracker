@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import type { User } from '@supabase/supabase-js';
 import { isCloudConfigured, supabase } from '../cloud/supabase';
 import { subscribeToConnectivity } from '../cloud/connectivity';
@@ -58,6 +58,7 @@ export function useCloudSync(params: Params) {
 
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [status, setStatus] = useState<SyncStatus>('idle');
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
@@ -100,7 +101,10 @@ export function useCloudSync(params: Params) {
       console.error('Errore lettura sessione:', error);
       if (active) setAuthReady(true);
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecovery(true);
+      }
       userRef.current = session?.user ?? null;
       if (!session) {
         metaReady.current = false;
@@ -304,6 +308,32 @@ export function useCloudSync(params: Params) {
     return { ok: true, message: 'Account creato. Controlla l’email per confermarlo, poi accedi.' };
   }
 
+  async function resetPassword(email: string): Promise<AuthResult> {
+    if (!supabase) return { ok: false, message: 'Il cloud non è configurato.' };
+    const clean = email.trim();
+    if (!clean.includes('@')) return { ok: false, message: 'Inserisci prima la tua email.' };
+    const redirectTo = Platform.OS === 'web' && typeof window !== 'undefined'
+      ? window.location.origin
+      : 'workouttrackerpro://reset-password';
+    const { error } = await supabase.auth.resetPasswordForEmail(clean, { redirectTo });
+    if (error) return { ok: false, message: friendlyError(error) };
+    return {
+      ok: true,
+      message: 'Ti abbiamo inviato un’email con il link per reimpostare la password. Controlla anche lo spam.',
+    };
+  }
+
+  async function updatePassword(newPassword: string): Promise<AuthResult> {
+    if (!supabase) return { ok: false, message: 'Il cloud non è configurato.' };
+    if (newPassword.length < 6) {
+      return { ok: false, message: 'La nuova password deve avere almeno 6 caratteri.' };
+    }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) return { ok: false, message: friendlyError(error) };
+    setPasswordRecovery(false);
+    return { ok: true, message: 'Password aggiornata con successo.' };
+  }
+
   async function signOut(): Promise<void> {
     if (!supabase) return;
     // Prima di uscire proviamo a inviare le modifiche rimaste in sospeso.
@@ -404,8 +434,11 @@ export function useCloudSync(params: Params) {
     online,
     pendingCount,
     conflictCount,
+    passwordRecovery,
     signIn,
     signUp,
+    resetPassword,
+    updatePassword,
     signOut,
     syncNow,
     deleteAllData,

@@ -9,6 +9,7 @@ export function AccountScreen({ app }: { app: WorkoutApp }) {
   const { setScreen, cloud, isPremium, setIsPremium } = app;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -47,6 +48,35 @@ export function AccountScreen({ app }: { app: WorkoutApp }) {
     }
   }
 
+  async function handleForgotPassword() {
+    if (busy) return;
+    if (!email.includes('@')) {
+      setMessage({ ok: false, text: 'Scrivi la tua email nel campo qui sopra, poi premi «Password dimenticata?».' });
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await cloud.resetPassword(email);
+      setMessage({ ok: result.ok, text: result.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveNewPassword() {
+    if (busy) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await cloud.updatePassword(newPassword);
+      setMessage({ ok: result.ok, text: result.message });
+      if (result.ok) setNewPassword('');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={styles.container}>
@@ -76,6 +106,30 @@ export function AccountScreen({ app }: { app: WorkoutApp }) {
           <Text style={styles.empty}>Caricamento…</Text>
         ) : cloud.user ? (
           <>
+            {cloud.passwordRecovery ? (
+              <View style={styles.addExerciseCard}>
+                <Text style={styles.eyebrow}>RECUPERO PASSWORD</Text>
+                <Text style={styles.exerciseTitle}>Imposta una nuova password</Text>
+                <Text style={[styles.label, { marginTop: 12 }]}>NUOVA PASSWORD</Text>
+                <TextInput
+                  style={styles.input}
+                  value={newPassword}
+                  onChangeText={setNewPassword}
+                  placeholder="Almeno 6 caratteri"
+                  placeholderTextColor={C.muted}
+                  secureTextEntry
+                  autoCapitalize="none"
+                />
+                <Pressable
+                  style={[styles.finishButton, { marginTop: 4 }, busy && styles.disabledButton]}
+                  onPress={() => { void handleSaveNewPassword(); }}
+                  disabled={busy}
+                >
+                  <Text style={styles.finishText}>{busy ? 'Salvataggio…' : 'Salva nuova password'}</Text>
+                </Pressable>
+              </View>
+            ) : null}
+
             <View style={styles.exerciseCard}>
               <Text style={styles.label}>CONNESSO COME</Text>
               <Text style={styles.exerciseTitle}>{cloud.user.email}</Text>
@@ -185,6 +239,15 @@ export function AccountScreen({ app }: { app: WorkoutApp }) {
               disabled={busy}
             >
               <Text style={styles.secondaryButtonText}>Crea un account</Text>
+            </Pressable>
+            <Pressable
+              style={{ marginTop: 16, alignItems: 'center', paddingVertical: 6 }}
+              onPress={() => { void handleForgotPassword(); }}
+              disabled={busy}
+            >
+              <Text style={[styles.activityDate, { color: C.accent, fontWeight: '700' }]}>
+                Password dimenticata?
+              </Text>
             </Pressable>
           </View>
         )}

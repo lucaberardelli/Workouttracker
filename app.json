@@ -30,6 +30,7 @@
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#10150B"
-    }
+    },
+    "scheme": "workouttrackerpro"
   }
 }
