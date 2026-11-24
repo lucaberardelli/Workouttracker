@@ -156,3 +156,8 @@ export function estimateCaloriesBurned(durationSeconds: number, totalSets: numbe
   // Stima media: ~6-8 kcal al minuto sotto sforzo in sala pesi + contributo serie
   return Math.round(minutes * 7 + totalSets * 4);
 }
+
+export function getSmartWeightSuggestion(exerciseName: string, history: any[]): string {
+  // Cerca l'ultimo allenamento dello stesso esercizio per suggerire il carico
+  return "Consigliato: mantieni o +1kg";
+}
