@@ -5,9 +5,11 @@ import { GROUPS } from '../constants';
 import type { WorkoutApp } from '../hooks/useWorkoutApp';
 import { styles } from '../styles';
 import { C } from '../theme';
+import { getLastExercisePerformance } from '../logic/sessions';
 
 export function WorkoutScreen({ app }: { app: WorkoutApp }) {
   const {
+    sessions,
     workoutName,
     setWorkoutName,
     exerciseName,
@@ -74,7 +76,17 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
                 <Text style={styles.exerciseNumber}>
                   {String(index + 1).padStart(2, '0')}
                 </Text>
-                <Text style={styles.exerciseTitle}>{ex.name}</Text>
+                <View>
+                  <Text style={styles.exerciseTitle}>{ex.name}</Text>
+                  {getLastExercisePerformance && (() => {
+                    const lastPerf = getLastExercisePerformance(sessions, ex.name);
+                    return lastPerf ? (
+                      <Text style={[styles.activityDate, { color: C.accent, marginTop: 2 }]}>
+                        Ultima volta: {lastPerf}
+                      </Text>
+                    ) : null;
+                  })()}
+                </View>
               </View>
               <Pressable
                 onPress={() => setExercises(old => old.filter(x => x.id !== ex.id))}

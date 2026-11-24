@@ -540,6 +540,27 @@ export function useWorkoutApp() {
     void refreshSubscription();
   }, [cloud.user?.id]);
 
+  
+  const startWorkoutFromTemplate = (template: any) => {
+    startWorkout();
+    setWorkoutName(template.name);
+    if (template.exercises) {
+      setExercises(
+        template.exercises.map((te: any, idx: number) => ({
+          id: Date.now() + idx,
+          name: te.name,
+          sets: Array.from({ length: te.sets || 1 }, (_, i) => ({
+            id: Date.now() + idx * 100 + i,
+            weight: '',
+            reps: '',
+            rest: '90',
+            rpe: '',
+          })),
+        }))
+      );
+    }
+  };
+
   return {
     cloud,
     isPremium,
@@ -594,6 +615,7 @@ export function useWorkoutApp() {
     newExerciseGroup,
     setNewExerciseGroup,
     startWorkout,
+    startWorkoutFromTemplate,
     addExercise,
     updateSet,
     addSet,

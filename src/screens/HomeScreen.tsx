@@ -14,6 +14,7 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
     templates,
     setSelectedStatName,
     startWorkout,
+    startWorkoutFromTemplate,
     openSession,
     totalVolume,
     totalMinutes,
@@ -86,7 +87,7 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
                   key={t.id}
                   style={styles.menuCard}
                   onPress={() => {
-                    startWorkout();
+                    startWorkoutFromTemplate(t);
                   }}
                 >
                   <Text style={styles.menuTitle} numberOfLines={1}>{t.name}</Text>

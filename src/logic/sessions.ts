@@ -65,3 +65,21 @@ export function normalizeSessions(raw: unknown): WorkoutSession[] {
 export function newId(now: number = Date.now()): string {
   return `${now}-${Math.random().toString(36).slice(2, 6)}`;
 }
+
+export function getLastExercisePerformance(sessions: any[], exerciseName: string): string | null {
+  if (!sessions || sessions.length === 0) return null;
+  const cleanTarget = exerciseName.trim().toLowerCase();
+  for (const session of sessions) {
+    if (!session.exercises) continue;
+    for (const ex of session.exercises) {
+      if (ex.name && ex.name.trim().toLowerCase() === cleanTarget && ex.sets && ex.sets.length > 0) {
+        const setsSummary = ex.sets
+          .map((s: any) => `${s.weight || '0'}kg × ${s.reps || '0'}`)
+          .join(', ');
+        const dateStr = new Date(session.date).toLocaleDateString('it-IT');
+        return `${dateStr} — ${setsSummary}`;
+      }
+    }
+  }
+  return null;
+}
