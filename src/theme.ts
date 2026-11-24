@@ -1,5 +1,10 @@
 export const C = {
-  bg: '#0B0D10', surface: '#15191F', light: '#1D232B',
-  border: '#292F38', text: '#F5F6F7', muted: '#858D99',
-  accent: '#B8F36B', darkAccent: '#26351C',
+  bg: '#09090B',
+  surface: '#121215',
+  light: '#18181B',
+  border: '#27272A',
+  text: '#FAFAFA',
+  muted: '#A1A1AA',
+  accent: '#10B981',
+  darkAccent: '#059669',
 };

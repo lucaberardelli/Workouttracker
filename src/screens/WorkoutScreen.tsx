@@ -73,11 +73,20 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
           placeholderTextColor={C.muted}
         />
 
-        <View style={[styles.exerciseCard, { marginTop: 14, marginBottom: 4, paddingVertical: 12 }]}>
+        <View style={[
+          styles.exerciseCard,
+          {
+            marginTop: 14,
+            marginBottom: 8,
+            paddingVertical: 14,
+            borderColor: restRemaining !== null ? C.accent : C.border,
+            borderWidth: restRemaining !== null ? 1.5 : 1,
+          }
+        ]}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <View>
               <Text style={styles.label}>TIMER RECUPERO</Text>
-              <Text style={[styles.exerciseTitle, { color: restRemaining !== null ? C.accent : C.text, marginTop: 2 }]}>
+              <Text style={[styles.exerciseTitle, { fontSize: 24, fontWeight: '800', color: restRemaining !== null ? C.accent : C.text, marginTop: 2 }]}>
                 {restRemaining !== null
                   ? `${Math.floor(restRemaining / 60)}:${String(restRemaining % 60).padStart(2, '0')}`
                   : 'Pronto'}

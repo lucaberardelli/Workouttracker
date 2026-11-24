@@ -15,7 +15,7 @@ export const styles = StyleSheet.create({
   },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   logo: {
-    width: 38, height: 38, borderRadius: 12,
+    width: 38, height: 38, borderRadius: 16,
     backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center'
   },
   logoText: { color: '#10150B', fontSize: 23, fontWeight: '900' },
@@ -91,7 +91,7 @@ export const styles = StyleSheet.create({
   input: {
     backgroundColor: C.surface, color: C.text,
     borderWidth: 1, borderColor: C.border,
-    borderRadius: 12, padding: 14, fontSize: 14, marginBottom: 18
+    borderRadius: 16, padding: 14, fontSize: 14, marginBottom: 18
   },
   exerciseCard: {
     backgroundColor: C.surface, borderWidth: 1,
