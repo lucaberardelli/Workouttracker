@@ -83,3 +83,38 @@ export function getLastExercisePerformance(sessions: any[], exerciseName: string
   }
   return null;
 }
+
+export function getLastExerciseSets(
+  sessions: any[],
+  exerciseName: string
+): Array<{ weight: string; reps: string; rest: string; rpe: string }> | null {
+  if (!sessions || sessions.length === 0) return null;
+  const cleanTarget = exerciseName.trim().toLowerCase();
+  for (const session of sessions) {
+    if (!session.exercises) continue;
+    for (const ex of session.exercises) {
+      if (ex.name && ex.name.trim().toLowerCase() === cleanTarget && ex.sets && ex.sets.length > 0) {
+        return ex.sets.map((s: any) => ({
+          weight: s.weight || '',
+          reps: s.reps || '',
+          rest: s.rest || '90',
+          rpe: s.rpe || '',
+        }));
+      }
+    }
+  }
+  return null;
+}
+
+export function estimateOneRepMax(sets: Array<{ weight: string; reps: string }>): number | null {
+  let best = 0;
+  for (const s of sets) {
+    const w = parseFloat(String(s.weight).replace(',', '.'));
+    const r = parseInt(String(s.reps), 10);
+    if (!isNaN(w) && w > 0 && !isNaN(r) && r > 0 && r < 37) {
+      const e1rm = r === 1 ? w : w * (36 / (37 - r));
+      if (e1rm > best) best = e1rm;
+    }
+  }
+  return best > 0 ? Math.round(best * 10) / 10 : null;
+}

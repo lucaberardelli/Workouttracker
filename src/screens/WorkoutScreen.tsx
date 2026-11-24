@@ -5,9 +5,20 @@ import { GROUPS } from '../constants';
 import type { WorkoutApp } from '../hooks/useWorkoutApp';
 import { styles } from '../styles';
 import { C } from '../theme';
-import { getLastExercisePerformance } from '../logic/sessions';
+import { getLastExercisePerformance, estimateOneRepMax } from '../logic/sessions';
 
 export function WorkoutScreen({ app }: { app: WorkoutApp }) {
+  const [restRemaining, setRestRemaining] = React.useState<number | null>(null);
+
+  React.useEffect(() => {
+    if (restRemaining === null) return;
+    if (restRemaining <= 0) {
+      setRestRemaining(null);
+      return;
+    }
+    const timer = setTimeout(() => setRestRemaining(r => (r !== null ? r - 1 : null)), 1000);
+    return () => clearTimeout(timer);
+  }, [restRemaining]);
   const {
     sessions,
     workoutName,
@@ -62,6 +73,38 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
           placeholderTextColor={C.muted}
         />
 
+        <View style={[styles.exerciseCard, { marginTop: 14, marginBottom: 4, paddingVertical: 12 }]}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View>
+              <Text style={styles.label}>TIMER RECUPERO</Text>
+              <Text style={[styles.exerciseTitle, { color: restRemaining !== null ? C.accent : C.text, marginTop: 2 }]}>
+                {restRemaining !== null
+                  ? `${Math.floor(restRemaining / 60)}:${String(restRemaining % 60).padStart(2, '0')}`
+                  : 'Pronto'}
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {[60, 90, 120].map(sec => (
+                <Pressable
+                  key={sec}
+                  style={[styles.chip, { paddingHorizontal: 10, paddingVertical: 6 }]}
+                  onPress={() => setRestRemaining(sec)}
+                >
+                  <Text style={styles.chipText}>{sec}s</Text>
+                </Pressable>
+              ))}
+              {restRemaining !== null ? (
+                <Pressable
+                  style={[styles.chip, { paddingHorizontal: 10, paddingVertical: 6, borderColor: '#EF4444' }]}
+                  onPress={() => setRestRemaining(null)}
+                >
+                  <Text style={[styles.chipText, { color: '#EF4444' }]}>Stop</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        </View>
+
         <View style={styles.sectionRow}>
           <Text style={styles.sectionTitle}>Esercizi</Text>
           <Text style={styles.mutedSmall}>
@@ -80,11 +123,21 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
                   <Text style={styles.exerciseTitle}>{ex.name}</Text>
                   {getLastExercisePerformance && (() => {
                     const lastPerf = getLastExercisePerformance(sessions, ex.name);
-                    return lastPerf ? (
-                      <Text style={[styles.activityDate, { color: C.accent, marginTop: 2 }]}>
-                        Ultima volta: {lastPerf}
-                      </Text>
-                    ) : null;
+                    const e1rm = estimateOneRepMax(ex.sets);
+                    return (
+                      <>
+                        {lastPerf ? (
+                          <Text style={[styles.activityDate, { color: C.accent, marginTop: 2 }]}>
+                            Ultima volta: {lastPerf}
+                          </Text>
+                        ) : null}
+                        {e1rm ? (
+                          <Text style={[styles.activityDate, { marginTop: 2 }]}>
+                            1RM stimato oggi: {e1rm} kg
+                          </Text>
+                        ) : null}
+                      </>
+                    );
                   })()}
                 </View>
               </View>

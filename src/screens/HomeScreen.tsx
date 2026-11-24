@@ -51,7 +51,7 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
         <Text style={styles.sectionTitle}>Panoramica</Text>
         <View style={styles.grid}>
           <Stat label="Allenamenti" value={String(sessions.length)} unit="sessioni" />
-          <Stat label="Volume totale" value={Math.round(totalVolume).toLocaleString('it-IT')} unit="kg" />
+          <Stat label="Media serie" value={sessions.length > 0 ? String(Math.round(sessions.reduce((acc, s) => acc + s.exercises.reduce((n, e) => n + e.sets.length, 0), 0) / sessions.length)) : "0"} unit="per seduta" />
           <Stat label="Tempo totale" value={String(totalMinutes)} unit="min" />
           <Stat label="Record personali" value={String(recordCount)} unit="esercizi" />
         </View>

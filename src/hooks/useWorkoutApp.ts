@@ -1,3 +1,4 @@
+import { getLastExerciseSets } from '../logic/sessions';
 import { useEffect, useState } from 'react';
 import { Platform, Share } from 'react-native';
 import { DEFAULT_EXERCISES } from '../constants';
@@ -549,13 +550,16 @@ export function useWorkoutApp() {
         template.exercises.map((te: any, idx: number) => ({
           id: Date.now() + idx,
           name: te.name,
-          sets: Array.from({ length: te.sets || 1 }, (_, i) => ({
-            id: Date.now() + idx * 100 + i,
-            weight: '',
-            reps: '',
-            rest: '90',
-            rpe: '',
-          })),
+          sets: (() => {
+            const prev = getLastExerciseSets(sessions, te.name);
+            return Array.from({ length: te.sets || 1 }, (_, i) => ({
+              id: Date.now() + idx * 100 + i,
+              weight: prev && prev[i] ? prev[i].weight : (prev && prev[0] ? prev[0].weight : ''),
+              reps: prev && prev[i] ? prev[i].reps : (prev && prev[0] ? prev[0].reps : ''),
+              rest: prev && prev[i] ? prev[i].rest : '90',
+              rpe: '',
+            }));
+          })(),
         }))
       );
     }
