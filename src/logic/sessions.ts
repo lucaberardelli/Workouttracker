@@ -118,3 +118,41 @@ export function estimateOneRepMax(sets: Array<{ weight: string; reps: string }>)
   }
   return best > 0 ? Math.round(best * 10) / 10 : null;
 }
+
+export function calculatePlates(targetWeightKg: number, barWeightKg: number = 20): string {
+  if (targetWeightKg <= barWeightKg) return "Solo bilanciere";
+  let remaining = (targetWeightKg - barWeightKg) / 2;
+  const availablePlates = [25, 20, 15, 10, 5, 2.5, 1.25, 0.5];
+  const used: string[] = [];
+  
+  for (const plate of availablePlates) {
+    const count = Math.floor(remaining / plate);
+    if (count > 0) {
+      used.push(`${count}x${plate}kg`);
+      remaining -= count * plate;
+    }
+  }
+  return used.length > 0 ? used.join(', ') + ' per lato' : 'Carico non componibile';
+}
+
+export function estimateDetailed1RM(weight: number, reps: number) {
+  if (!weight || !reps || reps <= 0) return null;
+  if (reps === 1) return { epley: weight, brzycki: weight, lander: weight };
+  
+  // Formule classiche di stima forza
+  const epley = weight * (1 + reps / 30);
+  const brzycki = weight * (36 / (37 - reps));
+  const lander = (100 * weight) / (101.3 - 2.67123 * reps);
+  
+  return {
+    epley: Math.round(epley * 10) / 10,
+    brzycki: Math.round(brzycki * 10) / 10,
+    lander: Math.round(lander * 10) / 10,
+  };
+}
+
+export function estimateCaloriesBurned(durationSeconds: number, totalSets: number): number {
+  const minutes = durationSeconds / 60;
+  // Stima media: ~6-8 kcal al minuto sotto sforzo in sala pesi + contributo serie
+  return Math.round(minutes * 7 + totalSets * 4);
+}
