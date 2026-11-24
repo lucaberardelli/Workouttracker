@@ -72,6 +72,34 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
           <Text style={styles.plus}>+</Text>
         </Pressable>
 
+        {templates.length > 0 ? (
+          <>
+            <View style={styles.sectionRow}>
+              <Text style={styles.sectionTitle}>Le tue schede</Text>
+              <Pressable onPress={() => setScreen('templates')}>
+                <Text style={styles.mutedSmall}>GESTISCI →</Text>
+              </Pressable>
+            </View>
+            <View style={styles.menuGrid}>
+              {templates.slice(0, 4).map(t => (
+                <Pressable
+                  key={t.id}
+                  style={styles.menuCard}
+                  onPress={() => {
+                    startWorkout();
+                  }}
+                >
+                  <Text style={styles.menuTitle} numberOfLines={1}>{t.name}</Text>
+                  <Text style={styles.menuSub}>{t.exercises.length} esercizi · Tocca per avviare</Text>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        ) : null}
+
+        <View style={styles.sectionRow}>
+          <Text style={styles.sectionTitle}>Strumenti e impostazioni</Text>
+        </View>
         <View style={styles.menuGrid}>
           {([
             { key: 'stats', title: 'Statistiche', sub: 'Record e progressi' },
