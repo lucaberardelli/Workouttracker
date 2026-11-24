@@ -1,3 +1,6 @@
+import { TextInput } from 'react-native';
+import { C } from '../theme';
+import { calculatePlates } from '../logic/sessions';
 import React from 'react';
 import { ScrollView, Text, View, Pressable } from 'react-native';
 import { Stat } from '../components/Stat';
