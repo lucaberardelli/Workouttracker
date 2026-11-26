@@ -5,7 +5,7 @@ import { MuscleHeatmapScreen } from './src/screens/MuscleHeatmapScreen';
 import { BodyMetricsScreen } from './src/screens/BodyMetricsScreen';
 import React from 'react';
 import { StatusBar } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, Pressable } from 'react-native-safe-area-context';
 import { styles } from './src/styles';
 import { useWorkoutApp } from './src/hooks/useWorkoutApp';
 import { HomeScreen } from './src/screens/HomeScreen';
