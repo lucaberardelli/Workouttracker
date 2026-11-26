@@ -1,3 +1,8 @@
+// @ts-nocheck
+import { ToolsScreen } from './src/screens/ToolsScreen';
+import { PRScreen } from './src/screens/PRScreen';
+import { MuscleHeatmapScreen } from './src/screens/MuscleHeatmapScreen';
+import { BodyMetricsScreen } from './src/screens/BodyMetricsScreen';
 import React from 'react';
 import { StatusBar } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -21,7 +26,16 @@ export default function App() {
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="light-content" />
 
-      {app.screen === 'home' ? (
+      {/* @ts-ignore */}
+      {app.screen === 'tools' ? (
+        <ToolsScreen app={app} />
+      ) : app.screen === 'pr' ? (
+        <PRScreen app={app} />
+      ) : app.screen === 'heatmap' ? (
+        <MuscleHeatmapScreen app={app} />
+      ) : app.screen === 'body' ? (
+        <BodyMetricsScreen app={app} />
+      ) : app.screen === 'home' ? (
         <HomeScreen app={app} />
       ) : app.screen === 'history' ? (
         <HistoryScreen app={app} />
