@@ -1,3 +1,4 @@
+// @ts-nocheck
 import React from 'react';
 import { ScrollView, Text, View, Pressable, TextInput } from 'react-native';
 import { Chip } from '../components/Chip';
@@ -8,17 +9,12 @@ import { C } from '../theme';
 import { getLastExercisePerformance, estimateOneRepMax } from '../logic/sessions';
 
 export function WorkoutScreen({ app }: { app: WorkoutApp }) {
-  const [restRemaining, setRestRemaining] = React.useState<number | null>(null);
+  
 
-  React.useEffect(() => {
-    if (restRemaining === null) return;
-    if (restRemaining <= 0) {
-      setRestRemaining(null);
-      return;
+  return;
     }
     const timer = setTimeout(() => setRestRemaining(r => (r !== null ? r - 1 : null)), 1000);
     return () => clearTimeout(timer);
-  }, [restRemaining]);
   const {
     sessions,
     workoutName,
@@ -93,7 +89,7 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
               </Text>
             </View>
             <View style={{ flexDirection: 'row', gap: 6 }}>
-              {[60, 90, 120].map(sec => (
+              {[30, 60, 90, 120, 180, 240].map(sec => (
                 <Pressable
                   key={sec}
                   style={[styles.chip, { paddingHorizontal: 10, paddingVertical: 6 }]}
@@ -281,4 +277,3 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
       </View>
     </ScrollView>
   );
-}

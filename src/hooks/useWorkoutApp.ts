@@ -13,6 +13,19 @@ import { FREE_TEMPLATE_LIMIT } from '../premium/premium';
 import { fetchServerSubscription } from '../premium/subscription';
 
 export function useWorkoutApp() {
+  const [restRemaining, setRestRemaining] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (restRemaining === null) return;
+    if (restRemaining <= 0) {
+      setRestRemaining(null);
+      return;
+    }
+    const timer = setTimeout(() => setRestRemaining(r => (r !== null ? r - 1 : null)), 1000);
+    return () => clearTimeout(timer);
+  }, [restRemaining]);
+
+
   const [screen, setScreen] = useState<
     'home' | 'workout' | 'detail' | 'history' | 'stats' | 'templates' | 'library' | 'data' | 'account'
   >('home');
@@ -565,7 +578,10 @@ export function useWorkoutApp() {
     }
   };
 
+  
   return {
+    restRemaining,
+    setRestRemaining,
     cloud,
     isPremium,
     setIsPremium,
