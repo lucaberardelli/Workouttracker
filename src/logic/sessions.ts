@@ -161,3 +161,11 @@ export function getSmartWeightSuggestion(exerciseName: string, history: any[]): 
   // Cerca l'ultimo allenamento dello stesso esercizio per suggerire il carico
   return "Consigliato: mantieni o +1kg";
 }
+
+export function getProTemplates() {
+  return [
+    { id: 'push', name: 'Push Day (Petto, Spalle, Tricipiti)', exercises: ['Panca Piana', 'Lento Avanti', 'Dips'] },
+    { id: 'pull', name: 'Pull Day (Dorso, Bicipiti)', exercises: ['Stacco da Terra', 'Trazioni', 'Rematore'] },
+    { id: 'legs', name: 'Leg Day (Gambe, Addome)', exercises: ['Squat', 'Leg Press', 'Affondi'] },
+  ];
+}
