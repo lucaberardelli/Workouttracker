@@ -195,3 +195,34 @@ export function getRecoveryStatus(weeklySets: number): { status: string; advice:
 export function formatSessionSummary(sessionName: string, totalVolumeKg: number, durationMinutes: number): string {
   return `🏋️‍♂️ ${sessionName}\n⏱️ Durata: ${durationMinutes} min\n⚖️ Volume Totale: ${Math.round(totalVolumeKg)} kg\nTracciato con Workout Tracker Pro`;
 }
+
+export function calculateWeeklyMuscleVolume(sessions: any[]): Record<string, number> {
+  const volumeMap: Record<string, number> = {
+    'Petto': 0,
+    'Dorso': 0,
+    'Gambe': 0,
+    'Spalle': 0,
+    'Braccia': 0,
+  };
+
+  for (const session of sessions) {
+    for (const ex of session.exercises || []) {
+      const setsCount = ex.sets ? ex.sets.length : 0;
+      const name = (ex.name || '').toLowerCase();
+      
+      if (name.includes('panca') || name.includes('petto') || name.includes('dip')) {
+        volumeMap['Petto'] += setsCount;
+      } else if (name.includes('trazioni') || name.includes('stacco') || name.includes('rematore') || name.includes('dorso')) {
+        volumeMap['Dorso'] += setsCount;
+      } else if (name.includes('squat') || name.includes('leg') || name.includes('affondi')) {
+        volumeMap['Gambe'] += setsCount;
+      } else if (name.includes('lento') || name.includes('spalle') || name.includes('alzate')) {
+        volumeMap['Spalle'] += setsCount;
+      } else {
+        volumeMap['Braccia'] += setsCount;
+      }
+    }
+  }
+
+  return volumeMap;
+}
