@@ -169,3 +169,29 @@ export function getProTemplates() {
     { id: 'legs', name: 'Leg Day (Gambe, Addome)', exercises: ['Squat', 'Leg Press', 'Affondi'] },
   ];
 }
+
+export function getRecoveryStatus(weeklySets: number): { status: string; advice: string; color: string } {
+  if (weeklySets < 30) {
+    return {
+      status: 'Ottimale / Fresco',
+      advice: 'Puoi spingere al massimo o aumentare leggermente il volume.',
+      color: '#10B981',
+    };
+  } else if (weeklySets <= 60) {
+    return {
+      status: 'Carico Produttivo',
+      advice: 'Ottimo stimolo ipertrofico. Cura sonno e idratazione.',
+      color: '#F59E0B',
+    };
+  } else {
+    return {
+      status: 'Affaticamento Elevato',
+      advice: 'Valuta una settimana di scarico (deload) per recuperare.',
+      color: '#EF4444',
+    };
+  }
+}
+
+export function formatSessionSummary(sessionName: string, totalVolumeKg: number, durationMinutes: number): string {
+  return `🏋️‍♂️ ${sessionName}\n⏱️ Durata: ${durationMinutes} min\n⚖️ Volume Totale: ${Math.round(totalVolumeKg)} kg\nTracciato con Workout Tracker Pro`;
+}
