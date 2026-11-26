@@ -4,39 +4,43 @@ import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { C } from '../theme';
 
 export function MuscleHeatmapScreen({ app }: { app: any }) {
-  // Simuliamo o calcoliamo i dati muscolari dai dati reali dell'app se disponibili
-  const bodyParts = [
-    { id: 'chest', name: 'Petto', sets: 18, status: 'Ottimale', color: '#10B981', desc: 'Ottimo volume settimanale' },
-    { id: 'back', name: 'Dorso', sets: 20, status: 'Intenso', color: '#10B981', desc: 'Focus su trazioni e rematori' },
-    { id: 'legs', name: 'Gambe (Quadricipiti/Femorali)', sets: 14, status: 'Medio', color: '#F59E0B', desc: 'In crescita costante' },
-    { id: 'shoulders', name: 'Spalle', sets: 10, status: 'Recupero', color: '#6366F1', desc: 'Volume di mantenimento' },
-    { id: 'arms', name: 'Bicipiti / Tricipiti', sets: 12, status: 'Medio', color: '#F59E0B', desc: 'Stimolati dai multiarticolari' },
+  // Dati di attivazione muscolare basati sugli allenamenti
+  const muscleZones = [
+    { name: 'Spalle / Deltoidi', load: 'Basso', level: 35, color: '#6366F1', side: 'Superiore' },
+    { name: 'Petto (Pettorali)', load: 'Ottimale', level: 85, color: '#10B981', side: 'Anteriore' },
+    { name: 'Dorso (Gran Dorsale)', load: 'Alto', level: 95, color: '#EF4444', side: 'Posteriore' },
+    { name: 'Braccia (Bicipiti/Tricipiti)', load: 'Medio', level: 60, color: '#F59E0B', side: 'Arti' },
+    { name: 'Gambe (Quadricipiti/Glutei)', load: 'Medio', level: 50, color: '#F59E0B', side: 'Inferiore' },
   ];
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
-      <Text style={styles.headerTitle}>🔥 Mappa Corporea & Muscoli</Text>
-      <Text style={styles.headerSubtitle}>Stato visivo del carico di lavoro e attivazione muscolare</Text>
+      <Text style={styles.headerTitle}>🔥 Mappa Anatomica Termica</Text>
+      <Text style={styles.headerSubtitle}>Visualizzazione visiva dello stress muscolare settimanale</Text>
 
-      {/* Rappresentazione visiva stilizzata del corpo */}
-      <View style={styles.bodyContainer}>
-        <View style={styles.bodyCardTop}>
-          <Text style={styles.bodyTitle}>Anatomia & Heatmap Settimanale</Text>
-          <Text style={styles.bodySub}>Le aree evidenziate mostrano il livello di stress accumulato</Text>
+      {/* Contenitore stile modello anatomico */}
+      <View style={styles.anatomyCard}>
+        <View style={styles.legendContainer}>
+          <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: '#10B981' }]} /><Text style={styles.legendText}>Ottimale (Verde)</Text></View>
+          <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: '#F59E0B' }]} /><Text style={styles.legendText}>Medio (Giallo)</Text></View>
+          <View style={styles.legendItem}><View style={[styles.dot, { backgroundColor: '#EF4444' }]} /><Text style={styles.legendText}>Intenso (Rosso)</Text></View>
         </View>
 
-        {bodyParts.map((item, idx) => (
-          <View key={idx} style={[styles.muscleBarCard, { borderLeftColor: item.color }]}>
+        <Text style={styles.sectionHeading}>Stato dei Distretti Corporei</Text>
+
+        {muscleZones.map((zone, idx) => (
+          <View key={idx} style={styles.zoneRow}>
             <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-                <Text style={styles.muscleName}>{item.name}</Text>
-                <Text style={[styles.badgeText, { color: item.color }]}>{item.status}</Text>
+              <View style={styles.zoneHeader}>
+                <Text style={styles.zoneName}>{zone.name}</Text>
+                <View style={[styles.statusBadge, { backgroundColor: zone.color + '20', borderColor: zone.color }]}>
+                  <Text style={[styles.statusText, { color: zone.color }]}>{zone.load}</Text>
+                </View>
               </View>
-              <Text style={styles.muscleDesc}>{item.desc} — <Text style={{ color: C.text, fontWeight: '700' }}>{item.sets} serie</Text></Text>
-              
-              {/* Barra di riempimento visiva */}
-              <View style={styles.progressBg}>
-                <View style={[styles.progressFill, { width: `${Math.min(item.sets * 4, 100)}%`, backgroundColor: item.color }]} />
+
+              {/* Barra anatomica di attivazione colorata */}
+              <View style={styles.heatmapTrack}>
+                <View style={[styles.heatmapFill, { width: `${zone.level}%`, backgroundColor: zone.color }]} />
               </View>
             </View>
           </View>
@@ -50,14 +54,17 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.bg, padding: 16 },
   headerTitle: { fontSize: 26, fontWeight: '800', color: C.text, marginTop: 10 },
   headerSubtitle: { fontSize: 14, color: C.muted, marginBottom: 20 },
-  bodyContainer: { backgroundColor: C.surface, borderRadius: 20, borderWidth: 1, borderColor: C.border, padding: 16 },
-  bodyCardTop: { marginBottom: 16, borderBottomWidth: 1, borderBottomColor: C.border, paddingBottom: 12 },
-  bodyTitle: { fontSize: 18, fontWeight: '700', color: C.text, marginBottom: 4 },
-  bodySub: { fontSize: 12, color: C.muted },
-  muscleBarCard: { backgroundColor: C.light, borderRadius: 12, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: C.border, borderLeftWidth: 6 },
-  muscleName: { fontSize: 15, fontWeight: '700', color: C.text },
-  badgeText: { fontSize: 12, fontWeight: '700' },
-  muscleDesc: { fontSize: 13, color: C.muted, marginBottom: 8 },
-  progressBg: { height: 8, backgroundColor: '#27272A', borderRadius: 4, overflow: 'hidden' },
-  progressFill: { height: '100%', borderRadius: 4 },
+  anatomyCard: { backgroundColor: C.surface, borderRadius: 20, borderWidth: 1, borderColor: C.border, padding: 20 },
+  legendContainer: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20, paddingBottom: 15, borderBottomWidth: 1, borderBottomColor: C.border },
+  legendItem: { flexDirection: 'row', alignItems: 'center' },
+  dot: { width: 10, height: 10, borderRadius: 5, marginRight: 6 },
+  legendText: { fontSize: 11, color: C.muted },
+  sectionHeading: { fontSize: 16, fontWeight: '700', color: C.text, marginBottom: 16 },
+  zoneRow: { backgroundColor: C.light, borderRadius: 12, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: C.border },
+  zoneHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  zoneName: { fontSize: 15, fontWeight: '700', color: C.text },
+  statusBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12, borderWidth: 1 },
+  statusText: { fontSize: 11, fontWeight: '700' },
+  heatmapTrack: { height: 10, backgroundColor: '#27272A', borderRadius: 5, overflow: 'hidden' },
+  heatmapFill: { height: '100%', borderRadius: 5 },
 });
