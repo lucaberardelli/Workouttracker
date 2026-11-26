@@ -54,6 +54,30 @@ export default function App() {
       ) : (
         <WorkoutScreen app={app} />
       )}
+    
+      {/* Mini-Banner Allenamento in Corso (Visibile in background) */}
+      {app.activeWorkout && app.screen !== 'workout' && (
+        <Pressable 
+          onPress={() => app.setScreen('workout')} 
+          style={{
+            position: 'absolute', bottom: 20, left: 16, right: 16,
+            backgroundColor: '#10B981', borderRadius: 16, padding: 14,
+            flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+            shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 6,
+            elevation: 8, zIndex: 999
+          }}>
+          <View style={{flexDirection: 'row', alignItems: 'center'}}>
+            <Text style={{fontSize: 20, marginRight: 10}}>⚡</Text>
+            <View>
+              <Text style={{color: '#FFFFFF', fontWeight: '800', fontSize: 15}}>Allenamento in corso</Text>
+              <Text style={{color: '#ECFDF5', fontSize: 12}}>Tocca per riprendere la sessione</Text>
+            </View>
+          </View>
+          <View style={{backgroundColor: 'rgba(0,0,0,0.2)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10}}>
+            <Text style={{color: '#FFF', fontWeight: '700', fontSize: 13}}>Riprendi →</Text>
+          </View>
+        </Pressable>
+      )}
     </SafeAreaView>
     </SafeAreaProvider>
   );
