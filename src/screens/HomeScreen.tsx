@@ -1,3 +1,4 @@
+import { getProTemplates } from '../logic/sessions';
 import { TextInput } from 'react-native';
 import { C } from '../theme';
 import { calculatePlates } from '../logic/sessions';
