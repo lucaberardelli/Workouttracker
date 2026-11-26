@@ -4,7 +4,7 @@ import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-
 import { C } from '../theme';
 import { calculatePlates, estimateDetailed1RM } from '../logic/sessions';
 
-export function ToolsScreen() {
+export function ToolsScreen({ app }: { app: any }) {
   const [weightInput, setWeightInput] = useState('100');
   const [repsInput, setRepsInput] = useState('5');
 
