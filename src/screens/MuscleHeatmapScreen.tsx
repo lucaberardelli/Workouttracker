@@ -4,30 +4,44 @@ import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { C } from '../theme';
 
 export function MuscleHeatmapScreen({ app }: { app: any }) {
-  const muscleGroups = [
-    { name: 'Petto', intensity: 'Alto', sets: 18, color: '#10B981' },
-    { name: 'Dorso', intensity: 'Alto', sets: 20, color: '#10B981' },
-    { name: 'Gambe (Quadricipiti)', intensity: 'Medio', sets: 12, color: '#F59E0B' },
-    { name: 'Spalle', intensity: 'Basso', sets: 8, color: '#6366F1' },
-    { name: 'Bicipiti / Tricipiti', intensity: 'Medio', sets: 10, color: '#F59E0B' },
+  // Simuliamo o calcoliamo i dati muscolari dai dati reali dell'app se disponibili
+  const bodyParts = [
+    { id: 'chest', name: 'Petto', sets: 18, status: 'Ottimale', color: '#10B981', desc: 'Ottimo volume settimanale' },
+    { id: 'back', name: 'Dorso', sets: 20, status: 'Intenso', color: '#10B981', desc: 'Focus su trazioni e rematori' },
+    { id: 'legs', name: 'Gambe (Quadricipiti/Femorali)', sets: 14, status: 'Medio', color: '#F59E0B', desc: 'In crescita costante' },
+    { id: 'shoulders', name: 'Spalle', sets: 10, status: 'Recupero', color: '#6366F1', desc: 'Volume di mantenimento' },
+    { id: 'arms', name: 'Bicipiti / Tricipiti', sets: 12, status: 'Medio', color: '#F59E0B', desc: 'Stimolati dai multiarticolari' },
   ];
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
-      <Text style={styles.headerTitle}>🔥 Mappa Termica Muscolare</Text>
-      <Text style={styles.headerSubtitle}>Volume e frequenza di allenamento per gruppo muscolare</Text>
+      <Text style={styles.headerTitle}>🔥 Mappa Corporea & Muscoli</Text>
+      <Text style={styles.headerSubtitle}>Stato visivo del carico di lavoro e attivazione muscolare</Text>
 
-      {muscleGroups.map((group, idx) => (
-        <View key={idx} style={styles.card}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <Text style={styles.groupName}>{group.name}</Text>
-            <View style={[styles.badge, { backgroundColor: group.color + '20', borderColor: group.color }]}>
-              <Text style={[styles.badgeText, { color: group.color }]}>{group.intensity}</Text>
+      {/* Rappresentazione visiva stilizzata del corpo */}
+      <View style={styles.bodyContainer}>
+        <View style={styles.bodyCardTop}>
+          <Text style={styles.bodyTitle}>Anatomia & Heatmap Settimanale</Text>
+          <Text style={styles.bodySub}>Le aree evidenziate mostrano il livello di stress accumulato</Text>
+        </View>
+
+        {bodyParts.map((item, idx) => (
+          <View key={idx} style={[styles.muscleBarCard, { borderLeftColor: item.color }]}>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                <Text style={styles.muscleName}>{item.name}</Text>
+                <Text style={[styles.badgeText, { color: item.color }]}>{item.status}</Text>
+              </View>
+              <Text style={styles.muscleDesc}>{item.desc} — <Text style={{ color: C.text, fontWeight: '700' }}>{item.sets} serie</Text></Text>
+              
+              {/* Barra di riempimento visiva */}
+              <View style={styles.progressBg}>
+                <View style={[styles.progressFill, { width: `${Math.min(item.sets * 4, 100)}%`, backgroundColor: item.color }]} />
+              </View>
             </View>
           </View>
-          <Text style={styles.setsText}>Serie totali settimanali: <Text style={{ fontWeight: '700', color: C.text }}>{group.sets} serie</Text></Text>
-        </View>
-      ))}
+        ))}
+      </View>
     </ScrollView>
   );
 }
@@ -36,9 +50,14 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.bg, padding: 16 },
   headerTitle: { fontSize: 26, fontWeight: '800', color: C.text, marginTop: 10 },
   headerSubtitle: { fontSize: 14, color: C.muted, marginBottom: 20 },
-  card: { backgroundColor: C.surface, borderRadius: 16, borderWidth: 1, borderColor: C.border, padding: 16, marginBottom: 14 },
-  groupName: { fontSize: 16, fontWeight: '700', color: C.text },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, borderWidth: 1 },
+  bodyContainer: { backgroundColor: C.surface, borderRadius: 20, borderWidth: 1, borderColor: C.border, padding: 16 },
+  bodyCardTop: { marginBottom: 16, borderBottomWidth: 1, borderBottomColor: C.border, paddingBottom: 12 },
+  bodyTitle: { fontSize: 18, fontWeight: '700', color: C.text, marginBottom: 4 },
+  bodySub: { fontSize: 12, color: C.muted },
+  muscleBarCard: { backgroundColor: C.light, borderRadius: 12, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: C.border, borderLeftWidth: 6 },
+  muscleName: { fontSize: 15, fontWeight: '700', color: C.text },
   badgeText: { fontSize: 12, fontWeight: '700' },
-  setsText: { fontSize: 13, color: C.muted },
+  muscleDesc: { fontSize: 13, color: C.muted, marginBottom: 8 },
+  progressBg: { height: 8, backgroundColor: '#27272A', borderRadius: 4, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 4 },
 });
