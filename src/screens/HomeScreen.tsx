@@ -29,17 +29,7 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <View style={styles.container}>
-        <View style={{marginBottom: 20, backgroundColor: '#18181B', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#27272A'}}>
-        <Text style={{fontSize: 16, fontWeight: '700', color: '#FAFAFA', marginBottom: 12}}>🚀 Funzioni Pro & Strumenti</Text>
-        <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 10}}>
-          <Pressable onPress={() => setScreen('tools')} style={{backgroundColor: '#27272A', borderRadius: 10, padding: 12, width: '48%'}}><Text style={{color: '#FFF', fontWeight: '700'}}>🛠️ Utility & 1RM</Text></Pressable>
-          <Pressable onPress={() => setScreen('pr')} style={{backgroundColor: '#27272A', borderRadius: 10, padding: 12, width: '48%'}}><Text style={{color: '#FFF', fontWeight: '700'}}>🏆 Record PR</Text></Pressable>
-          <Pressable onPress={() => setScreen('heatmap')} style={{backgroundColor: '#27272A', borderRadius: 10, padding: 12, width: '48%'}}><Text style={{color: '#FFF', fontWeight: '700'}}>🔥 Mappa Muscolare</Text></Pressable>
-          <Pressable onPress={() => setScreen('body')} style={{backgroundColor: '#27272A', borderRadius: 10, padding: 12, width: '48%'}}><Text style={{color: '#FFF', fontWeight: '700'}}>📏 Misure Corporee</Text></Pressable>
-        </View>
-      </View>
-      
-      <View style={styles.header}>
+        <View style={styles.header}>
           <View style={styles.brand}>
             <View style={styles.logo}>
               <Text style={styles.logoText}>W</Text>
@@ -189,6 +179,34 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
         <Text style={styles.footer}>
           WORKOUT TRACKER PRO · VERSIONE 0.4
         </Text>
+      
+        <View style={{ marginTop: 24, marginBottom: 12, backgroundColor: '#18181B', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#27272A' }}>
+          <Text style={{ fontSize: 13, fontWeight: '800', color: '#A1A1AA', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 12 }}>
+            Strumenti & Analisi Pro
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 }}>
+            <Pressable onPress={() => setScreen('heatmap')} style={{ backgroundColor: '#27272A', borderRadius: 12, padding: 14, width: '48.5%' }}>
+              <Text style={{ fontSize: 18, marginBottom: 4 }}>🔥</Text>
+              <Text style={{ color: '#FAFAFA', fontWeight: '700', fontSize: 14 }}>Mappa Muscoli</Text>
+              <Text style={{ color: '#A1A1AA', fontSize: 11, marginTop: 2 }}>Carico e recupero</Text>
+            </Pressable>
+            <Pressable onPress={() => setScreen('pr')} style={{ backgroundColor: '#27272A', borderRadius: 12, padding: 14, width: '48.5%' }}>
+              <Text style={{ fontSize: 18, marginBottom: 4 }}>🏆</Text>
+              <Text style={{ color: '#FAFAFA', fontWeight: '700', fontSize: 14 }}>Record (PR)</Text>
+              <Text style={{ color: '#A1A1AA', fontSize: 11, marginTop: 2 }}>Massimali storici</Text>
+            </Pressable>
+            <Pressable onPress={() => setScreen('tools')} style={{ backgroundColor: '#27272A', borderRadius: 12, padding: 14, width: '48.5%' }}>
+              <Text style={{ fontSize: 18, marginBottom: 4 }}>🛠️</Text>
+              <Text style={{ color: '#FAFAFA', fontWeight: '700', fontSize: 14 }}>Utility & 1RM</Text>
+              <Text style={{ color: '#A1A1AA', fontSize: 11, marginTop: 2 }}>Dischi e massimali</Text>
+            </Pressable>
+            <Pressable onPress={() => setScreen('body')} style={{ backgroundColor: '#27272A', borderRadius: 12, padding: 14, width: '48.5%' }}>
+              <Text style={{ fontSize: 18, marginBottom: 4 }}>📏</Text>
+              <Text style={{ color: '#FAFAFA', fontWeight: '700', fontSize: 14 }}>Misure Corporee</Text>
+              <Text style={{ color: '#A1A1AA', fontSize: 11, marginTop: 2 }}>Peso e massa magra</Text>
+            </Pressable>
+          </View>
+        </View>
       </View>
     </ScrollView>
   );

@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
 import { C } from '../theme';
 
 export function MuscleHeatmapScreen({ app }: { app: any }) {
@@ -15,6 +15,9 @@ export function MuscleHeatmapScreen({ app }: { app: any }) {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
+      <Pressable onPress={() => app.setScreen('home')} style={{ alignSelf: 'flex-start', backgroundColor: '#18181B', borderWidth: 1, borderColor: '#27272A', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, marginBottom: 8 }}>
+        <Text style={{ color: '#FAFAFA', fontWeight: '700', fontSize: 13 }}>← Torna alla Home</Text>
+      </Pressable>
       <Text style={styles.headerTitle}>🔥 Mappa Anatomica Termica</Text>
       <Text style={styles.headerSubtitle}>Visualizzazione visiva dello stress muscolare settimanale</Text>
 
