@@ -50,8 +50,8 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
     >
       <View style={styles.container}>
         <View style={styles.header}>
-          <Pressable onPress={exitWorkout}>
-            <Text style={styles.back}>← Indietro</Text>
+          <Pressable onPress={() => app.setScreen('home')}>
+            <Text style={styles.back}>← Torna alla Home</Text>
           </Pressable>
           <Text style={styles.brandPro}>NUOVA SESSIONE</Text>
         </View>

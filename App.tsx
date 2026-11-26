@@ -56,7 +56,7 @@ export default function App() {
       )}
     
       {/* Mini-Banner Allenamento in Corso (Visibile in background) */}
-      {app.activeWorkout && app.screen !== 'workout' && (
+      {app.screen !== 'workout' && app.exercises && app.exercises.length > 0 && (
         <Pressable 
           onPress={() => app.setScreen('workout')} 
           style={{
