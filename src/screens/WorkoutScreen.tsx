@@ -9,12 +9,32 @@ import { C } from '../theme';
 import { getLastExercisePerformance, estimateOneRepMax } from '../logic/sessions';
 
 export function WorkoutScreen({ app }: { app: WorkoutApp }) {
-  
+  const {
+    sessions,
+    workoutName,
+    setWorkoutName,
+    exerciseName,
+    setExerciseName,
+    exercises,
+    setExercises,
+    saving,
+    pickerGroup,
+    setPickerGroup,
+    addExercise,
+    updateSet,
+    addSet,
+    removeSet,
+    saveWorkoutAsTemplate,
+    addTypedExercise,
+    finishWorkout,
+    exitWorkout,
+    totalSets,
+    pickerSuggestions,
+    restRemaining,
+    setRestRemaining,
+  } = app;
 
-  return;
-    }
-    const timer = setTimeout(() => setRestRemaining(r => (r !== null ? r - 1 : null)), 1000);
-    return () => clearTimeout(timer);
+  return () => clearTimeout(timer);
   const {
     sessions,
     workoutName,
@@ -277,3 +297,4 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
       </View>
     </ScrollView>
   );
+}
