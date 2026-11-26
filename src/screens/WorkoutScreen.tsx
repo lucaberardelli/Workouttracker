@@ -27,35 +27,10 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
     saveWorkoutAsTemplate,
     addTypedExercise,
     finishWorkout,
-    exitWorkout,
     totalSets,
     pickerSuggestions,
     restRemaining,
     setRestRemaining,
-  } = app;
-
-  return () => clearTimeout(timer);
-  const {
-    sessions,
-    workoutName,
-    setWorkoutName,
-    exerciseName,
-    setExerciseName,
-    exercises,
-    setExercises,
-    saving,
-    pickerGroup,
-    setPickerGroup,
-    addExercise,
-    updateSet,
-    addSet,
-    removeSet,
-    saveWorkoutAsTemplate,
-    addTypedExercise,
-    finishWorkout,
-    exitWorkout,
-    totalSets,
-    pickerSuggestions,
   } = app;
 
   return (
@@ -108,192 +83,99 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
                   : 'Pronto'}
               </Text>
             </View>
-            <View style={{ flexDirection: 'row', gap: 6 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, maxWidth: '65%', justifyContent: 'flex-end' }}>
               {[30, 60, 90, 120, 180, 240].map(sec => (
                 <Pressable
                   key={sec}
-                  style={[styles.chip, { paddingHorizontal: 10, paddingVertical: 6 }]}
+                  style={[styles.chip, { paddingHorizontal: 8, paddingVertical: 4 }]}
                   onPress={() => setRestRemaining(sec)}
                 >
-                  <Text style={styles.chipText}>{sec}s</Text>
+                  <Text style={[styles.chipText, { fontSize: 11 }]}>{sec >= 60 ? `${sec/60}m` : `${sec}s`}</Text>
                 </Pressable>
               ))}
-              {restRemaining !== null ? (
+              {restRemaining !== null && (
                 <Pressable
-                  style={[styles.chip, { paddingHorizontal: 10, paddingVertical: 6, borderColor: '#EF4444' }]}
+                  style={[styles.chip, { paddingHorizontal: 8, paddingVertical: 4, borderColor: '#EF4444' }]}
                   onPress={() => setRestRemaining(null)}
                 >
-                  <Text style={[styles.chipText, { color: '#EF4444' }]}>Stop</Text>
+                  <Text style={[styles.chipText, { color: '#EF4444', fontSize: 11 }]}>Stop</Text>
                 </Pressable>
-              ) : null}
+              )}
             </View>
           </View>
         </View>
 
-        <View style={styles.sectionRow}>
-          <Text style={styles.sectionTitle}>Esercizi</Text>
-          <Text style={styles.mutedSmall}>
-            {exercises.length} ESERCIZI · {totalSets} SERIE
-          </Text>
-        </View>
-
-        {exercises.map((ex, index) => (
-          <View style={styles.exerciseCard} key={ex.id}>
-            <View style={styles.exerciseHeader}>
-              <View style={styles.exerciseTitleRow}>
-                <Text style={styles.exerciseNumber}>
-                  {String(index + 1).padStart(2, '0')}
-                </Text>
-                <View>
-                  <Text style={styles.exerciseTitle}>{ex.name}</Text>
-                  {getLastExercisePerformance && (() => {
-                    const lastPerf = getLastExercisePerformance(sessions, ex.name);
-                    const e1rm = estimateOneRepMax(ex.sets);
-                    return (
-                      <>
-                        {lastPerf ? (
-                          <Text style={[styles.activityDate, { color: C.accent, marginTop: 2 }]}>
-                            Ultima volta: {lastPerf}
-                          </Text>
-                        ) : null}
-                        {e1rm ? (
-                          <Text style={[styles.activityDate, { marginTop: 2 }]}>
-                            1RM stimato oggi: {e1rm} kg
-                          </Text>
-                        ) : null}
-                      </>
-                    );
-                  })()}
-                </View>
-              </View>
-              <Pressable
-                onPress={() => setExercises(old => old.filter(x => x.id !== ex.id))}
-              >
-                <Text style={styles.delete}>Rimuovi</Text>
+        {/* Sezione Esercizi */}
+        {exercises.map((ex, exIdx) => (
+          <View key={exIdx} style={styles.exerciseCard}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={styles.exerciseTitle}>{ex.name}</Text>
+              <Pressable onPress={() => setExercises(exercises.filter((_, i) => i !== exIdx))}>
+                <Text style={{ color: '#EF4444', fontWeight: '700' }}>Rimuovi</Text>
               </Pressable>
             </View>
 
-            <View style={styles.tableHeader}>
-              <Text style={styles.tableLabel}>SERIE</Text>
-              <Text style={styles.tableLabel}>KG</Text>
-              <Text style={styles.tableLabel}>REPS</Text>
-              <Text style={styles.tableLabel}>RPE</Text>
-              <Text style={styles.tableLabel}>REC. SEC</Text>
-              <Text style={styles.tableLabel}> </Text>
-            </View>
-
-            {ex.sets.map((s, i) => (
-              <View style={styles.setRow} key={s.id}>
-                <Text style={styles.setNumber}>{i + 1}</Text>
+            {ex.sets.map((set, setIdx) => (
+              <View key={setIdx} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 8 }}>
+                <Text style={{ color: C.text, fontWeight: '700', width: 24 }}>{setIdx + 1}</Text>
                 <TextInput
-                  style={styles.setInput}
-                  value={s.weight}
-                  onChangeText={v => updateSet(ex.id, s.id, 'weight', v)}
-                  keyboardType="decimal-pad"
-                  placeholder="0"
+                  style={[styles.input, { flex: 1, padding: 8 }]}
+                  placeholder="Kg"
                   placeholderTextColor={C.muted}
+                  keyboardType="numeric"
+                  value={String(set.weight || '')}
+                  onChangeText={(val) => updateSet(exIdx, setIdx, 'weight', val)}
                 />
                 <TextInput
-                  style={styles.setInput}
-                  value={s.reps}
-                  onChangeText={v => updateSet(ex.id, s.id, 'reps', v)}
-                  keyboardType="number-pad"
-                  placeholder="0"
+                  style={[styles.input, { flex: 1, padding: 8 }]}
+                  placeholder="Reps"
                   placeholderTextColor={C.muted}
+                  keyboardType="numeric"
+                  value={String(set.reps || '')}
+                  onChangeText={(val) => updateSet(exIdx, setIdx, 'reps', val)}
                 />
-                <TextInput
-                  style={styles.setInput}
-                  value={s.rpe}
-                  onChangeText={v => updateSet(ex.id, s.id, 'rpe', v)}
-                  keyboardType="decimal-pad"
-                  placeholder="—"
-                  placeholderTextColor={C.muted}
-                />
-                <TextInput
-                  style={styles.setInput}
-                  value={s.rest}
-                  onChangeText={v => updateSet(ex.id, s.id, 'rest', v)}
-                  keyboardType="number-pad"
-                  placeholder="90"
-                  placeholderTextColor={C.muted}
-                />
-                <Pressable onPress={() => removeSet(ex.id, s.id)}>
-                  <Text style={styles.delete}>×</Text>
+                <Pressable onPress={() => removeSet(exIdx, setIdx)} style={{ padding: 6 }}>
+                  <Text style={{ color: '#EF4444', fontWeight: '700' }}>✕</Text>
                 </Pressable>
               </View>
             ))}
 
-            <Pressable style={styles.addSet} onPress={() => addSet(ex.id)}>
-              <Text style={styles.addSetText}>+ Aggiungi serie</Text>
+            <Pressable onPress={() => addSet(exIdx)} style={{ alignSelf: 'flex-start', marginTop: 4, paddingVertical: 6 }}>
+              <Text style={{ color: C.accent, fontWeight: '700' }}>+ Aggiungi serie</Text>
             </Pressable>
           </View>
         ))}
 
-        <View style={styles.addExerciseCard}>
+        {/* Aggiunta nuovo esercizio */}
+        <View style={[styles.exerciseCard, { marginTop: 16 }]}>
           <Text style={styles.label}>AGGIUNGI ESERCIZIO</Text>
           <TextInput
-            style={styles.input}
+            style={[styles.input, { marginTop: 8 }]}
             value={exerciseName}
             onChangeText={setExerciseName}
             placeholder="Es. Panca piana"
             placeholderTextColor={C.muted}
-            onSubmitEditing={() => addExercise()}
-            returnKeyType="done"
           />
-
-          <View style={styles.quickExercises}>
-            {['Tutti', ...GROUPS].map(g => (
-              <Chip key={g} label={g} active={pickerGroup === g} onPress={() => setPickerGroup(g)} />
-            ))}
-          </View>
-
-          <View style={styles.quickExercises}>
-            {pickerSuggestions.map(e => (
-              <Pressable
-                key={`${e.group}-${e.name}`}
-                style={styles.chip}
-                onPress={() => addExercise(e.name)}
-              >
-                <Text style={styles.chipText}>+ {e.name}</Text>
-              </Pressable>
-            ))}
-            {pickerSuggestions.length === 0 ? (
-              <Text style={styles.empty}>
-                Nessun esercizio trovato: usa «Aggiungi esercizio personalizzato» per crearlo.
-              </Text>
-            ) : null}
-          </View>
-
           <Pressable
-            style={styles.secondaryButton}
-            onPress={addTypedExercise}
+            onPress={() => {
+              if (exerciseName.trim()) {
+                addTypedExercise(exerciseName);
+                setExerciseName('');
+              }
+            }}
+            style={{ backgroundColor: C.accent, borderRadius: 10, padding: 12, alignItems: 'center', marginTop: 10 }}
           >
-            <Text style={styles.secondaryButtonText}>
-              Aggiungi esercizio personalizzato
-            </Text>
+            <Text style={{ color: '#000', fontWeight: '800' }}>Aggiungi alla Sessione</Text>
           </Pressable>
         </View>
 
+        {/* Pulsante Termina Allenamento */}
         <Pressable
-          style={[styles.secondaryButton, { marginTop: 18 }]}
-          onPress={saveWorkoutAsTemplate}
-        >
-          <Text style={styles.secondaryButtonText}>Salva come scheda</Text>
-        </Pressable>
-
-        <Pressable
-          style={[styles.finishButton, saving && styles.disabledButton]}
           onPress={finishWorkout}
-          disabled={saving}
+          style={{ backgroundColor: '#10B981', borderRadius: 14, padding: 16, alignItems: 'center', marginTop: 24, marginBottom: 40 }}
         >
-          <Text style={styles.finishText}>
-            {saving ? 'Salvataggio in corso...' : 'Termina e salva allenamento →'}
-          </Text>
+          <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 16 }}>Termina e Salva Allenamento</Text>
         </Pressable>
-
-        <Text style={styles.footer}>
-          SALVATAGGIO LOCALE ATTIVO · I TUOI DATI VENGONO CONSERVATI
-        </Text>
       </View>
     </ScrollView>
   );
