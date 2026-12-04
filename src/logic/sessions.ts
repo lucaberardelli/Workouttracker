@@ -1,8 +1,13 @@
 import { DEFAULT_EXERCISES } from '../constants';
 import type { Exercise, LibraryExercise, SetData, WorkoutSession } from '../types';
 
-export const makeSet = (id: number): SetData => ({
-  id, weight: '', reps: '', rest: '90', rpe: '',
+export const makeSet = (id: number, overrides?: Partial<Omit<SetData, 'id'>>): SetData => ({
+  id,
+  weight: overrides?.weight ?? '',
+  reps: overrides?.reps ?? '',
+  rest: overrides?.rest ?? '90',
+  rpe: overrides?.rpe ?? '',
+  completed: overrides?.completed ?? false,
 });
 
 export function getSessionVolume(session: WorkoutSession): number {
@@ -45,6 +50,7 @@ export function normalizeSessions(raw: unknown): WorkoutSession[] {
         return {
           id: typeof ex.id === 'number' ? ex.id : exIndex + 1,
           name: typeof ex.name === 'string' && ex.name ? ex.name : 'Esercizio',
+          notes: typeof ex.notes === 'string' ? ex.notes : undefined,
           sets: rawSets.map((rawSet, setIndex) => {
             const st = (rawSet ?? {}) as Partial<SetData>;
             return {
@@ -53,6 +59,7 @@ export function normalizeSessions(raw: unknown): WorkoutSession[] {
               reps: String(st.reps ?? ''),
               rest: String(st.rest ?? ''),
               rpe: String(st.rpe ?? ''),
+              completed: Boolean(st.completed),
             };
           }),
         };
@@ -221,7 +228,8 @@ export function formatSessionSummary(sessionName: string, totalVolumeKg: number,
 
 export function calculateWeeklyMuscleVolume(
   sessions: WorkoutSession[],
-  library: LibraryExercise[] = DEFAULT_EXERCISES
+  library: LibraryExercise[] = DEFAULT_EXERCISES,
+  days: 7 | 30 | 'all' = 7
 ): Record<string, number> {
   const volumeMap: Record<string, number> = {
     Petto: 0,
@@ -241,11 +249,13 @@ export function calculateWeeklyMuscleVolume(
     }
   }
 
-  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const cutoff = days === 'all' ? 0 : Date.now() - days * 24 * 60 * 60 * 1000;
 
   for (const session of sessions) {
-    const ts = new Date(session.date).getTime();
-    if (!Number.isFinite(ts) || ts < weekAgo) continue;
+    if (days !== 'all') {
+      const ts = new Date(session.date).getTime();
+      if (!Number.isFinite(ts) || ts < cutoff) continue;
+    }
 
     for (const ex of session.exercises || []) {
       const setsCount = ex.sets ? ex.sets.length : 0;

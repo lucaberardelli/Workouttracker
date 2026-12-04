@@ -57,7 +57,21 @@ function AppContent() {
 
     ensureMeta('theme-color', C.bg);
     ensureMeta('apple-mobile-web-app-capable', 'yes');
+    ensureMeta('apple-mobile-web-app-title', 'Workout Pro');
     ensureMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
+
+    const ensureLink = (rel: string, href: string) => {
+      let tag = document.querySelector(`link[rel="${rel}"]`);
+      if (!tag) {
+        tag = document.createElement('link');
+        tag.setAttribute('rel', rel);
+        document.head.appendChild(tag);
+      }
+      tag.setAttribute('href', href);
+    };
+
+    ensureLink('manifest', '/manifest.json');
+    ensureLink('apple-touch-icon', '/apple-touch-icon.png');
   }, []);
 
   const isIOSWebStandalone =
@@ -80,11 +94,14 @@ function AppContent() {
         : 0
       : 0;
 
-  const hasActiveWorkout = app.exercises.length > 0 || app.restRemaining !== null;
+  const hasActiveWorkout =
+    app.exercises.length > 0 || app.startedAt !== null || app.restRemaining !== null;
   const bannerSubtitle =
     app.restRemaining !== null
       ? `Recupero: ${formatRestTime(app.restRemaining)} · Tocca per riprendere`
-      : `${app.exercises.length} ${app.exercises.length === 1 ? 'esercizio' : 'esercizi'} · Tocca per riprendere`;
+      : app.exercises.length > 0
+      ? `${app.completedSets}/${app.totalSets} serie · ${app.exercises.length} ${app.exercises.length === 1 ? 'esercizio' : 'esercizi'}`
+      : 'Sessione pronta · Tocca per riprendere';
 
   return (
     <SafeAreaView

@@ -1,9 +1,18 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   STORAGE_KEY, CUSTOM_EXERCISES_KEY, TEMPLATES_KEY,
+  BODY_METRICS_KEY, WORKOUT_DRAFT_KEY,
   SCHEMA_VERSION_KEY, PRE_MIGRATION_BACKUP_KEY, CORRUPT_BACKUP_KEY,
 } from '../constants';
-import type { LibraryExercise, WorkoutSession, WorkoutTemplate } from '../types';
+import type {
+  ActiveWorkoutDraft,
+  BodyMetricEntry,
+  Exercise,
+  LibraryExercise,
+  SetData,
+  WorkoutSession,
+  WorkoutTemplate,
+} from '../types';
 import { normalizeSessions } from '../logic/sessions';
 import { emptyMeta } from '../cloud/syncEngine';
 import type { SyncMeta } from '../cloud/syncEngine';
@@ -19,6 +28,8 @@ export type LoadedData = {
   sessions: WorkoutSession[];
   customExercises: LibraryExercise[];
   templates: WorkoutTemplate[];
+  bodyMetrics: BodyMetricEntry[];
+  workoutDraft: ActiveWorkoutDraft | null;
   sessionsError: boolean;
 };
 
@@ -99,6 +110,78 @@ async function loadTemplates(): Promise<WorkoutTemplate[]> {
   }
 }
 
+export function normalizeBodyMetrics(raw: unknown): BodyMetricEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(item => !!item && typeof item === 'object')
+    .map((item, idx) => {
+      const m = item as Partial<BodyMetricEntry>;
+      return {
+        id: typeof m.id === 'string' && m.id ? m.id : `metric-${idx}`,
+        date: typeof m.date === 'string' && m.date ? m.date : new Date().toISOString(),
+        weight: String(m.weight ?? ''),
+        bodyFat: String(m.bodyFat ?? ''),
+        waist: String(m.waist ?? ''),
+      };
+    });
+}
+
+async function loadBodyMetrics(): Promise<BodyMetricEntry[]> {
+  try {
+    const raw = await AsyncStorage.getItem(BODY_METRICS_KEY);
+    if (!raw) return [];
+    return normalizeBodyMetrics(JSON.parse(raw));
+  } catch (error) {
+    console.error('Errore nel caricamento delle misure corporee:', error);
+    return [];
+  }
+}
+
+async function loadWorkoutDraft(): Promise<ActiveWorkoutDraft | null> {
+  try {
+    const raw = await AsyncStorage.getItem(WORKOUT_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ActiveWorkoutDraft>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const rawExercises = Array.isArray(parsed.exercises) ? parsed.exercises : [];
+    const exercises: Exercise[] = rawExercises.map((rawEx, exIdx) => {
+      const ex = (rawEx ?? {}) as Partial<Exercise>;
+      const rawSets = Array.isArray(ex.sets) ? ex.sets : [];
+      return {
+        id: typeof ex.id === 'number' ? ex.id : exIdx + 1,
+        name: typeof ex.name === 'string' && ex.name ? ex.name : 'Esercizio',
+        notes: typeof ex.notes === 'string' ? ex.notes : undefined,
+        sets: rawSets.map((rawSet, setIdx) => {
+          const st = (rawSet ?? {}) as Partial<SetData>;
+          return {
+            id: typeof st.id === 'number' ? st.id : (exIdx + 1) * 100 + setIdx,
+            weight: String(st.weight ?? ''),
+            reps: String(st.reps ?? ''),
+            rest: String(st.rest ?? '90'),
+            rpe: String(st.rpe ?? ''),
+            completed: Boolean(st.completed),
+          };
+        }),
+      };
+    });
+    if (exercises.length === 0 && !parsed.startedAt && !parsed.editingSessionId) {
+      return null;
+    }
+    return {
+      workoutName: typeof parsed.workoutName === 'string' && parsed.workoutName ? parsed.workoutName : 'Allenamento',
+      exercises,
+      nextId: typeof parsed.nextId === 'number' && parsed.nextId > 0 ? parsed.nextId : exercises.length + 1,
+      startedAt: typeof parsed.startedAt === 'number' ? parsed.startedAt : null,
+      editingSessionId: typeof parsed.editingSessionId === 'string' ? parsed.editingSessionId : null,
+      defaultRestSeconds: typeof parsed.defaultRestSeconds === 'number' && parsed.defaultRestSeconds > 0 ? parsed.defaultRestSeconds : 90,
+      savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : Date.now(),
+    };
+  } catch (error) {
+    console.error('Errore nel caricamento della bozza allenamento:', error);
+    return null;
+  }
+}
+
 export async function loadAllData(): Promise<LoadedData> {
   try {
     await migrate();
@@ -116,7 +199,9 @@ export async function loadAllData(): Promise<LoadedData> {
   }
   const customExercises = await loadCustomExercises();
   const templates = await loadTemplates();
-  return { sessions, customExercises, templates, sessionsError };
+  const bodyMetrics = await loadBodyMetrics();
+  const workoutDraft = await loadWorkoutDraft();
+  return { sessions, customExercises, templates, bodyMetrics, workoutDraft, sessionsError };
 }
 
 export async function saveSessions(list: WorkoutSession[]): Promise<void> {
@@ -131,12 +216,26 @@ export async function saveTemplates(list: WorkoutTemplate[]): Promise<void> {
   await AsyncStorage.setItem(TEMPLATES_KEY, JSON.stringify(list));
 }
 
+export async function saveBodyMetrics(list: BodyMetricEntry[]): Promise<void> {
+  await AsyncStorage.setItem(BODY_METRICS_KEY, JSON.stringify(list));
+}
+
+export async function saveWorkoutDraft(draft: ActiveWorkoutDraft | null): Promise<void> {
+  if (!draft) {
+    await AsyncStorage.removeItem(WORKOUT_DRAFT_KEY);
+    return;
+  }
+  await AsyncStorage.setItem(WORKOUT_DRAFT_KEY, JSON.stringify(draft));
+}
+
 // Cancella tutto, comprese le copie di sicurezza.
 export async function clearAllData(): Promise<void> {
   await Promise.all([
     AsyncStorage.removeItem(STORAGE_KEY),
     AsyncStorage.removeItem(CUSTOM_EXERCISES_KEY),
     AsyncStorage.removeItem(TEMPLATES_KEY),
+    AsyncStorage.removeItem(BODY_METRICS_KEY),
+    AsyncStorage.removeItem(WORKOUT_DRAFT_KEY),
     AsyncStorage.removeItem(SCHEMA_VERSION_KEY),
     AsyncStorage.removeItem(PRE_MIGRATION_BACKUP_KEY),
     AsyncStorage.removeItem(CORRUPT_BACKUP_KEY),

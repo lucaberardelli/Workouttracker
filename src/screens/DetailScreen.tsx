@@ -67,7 +67,14 @@ export function DetailScreen({ app }: { app: WorkoutApp }) {
                     <Text style={styles.exerciseNumber}>
                       {String(index + 1).padStart(2, '0')}
                     </Text>
-                    <Text style={styles.exerciseTitle}>{ex.name}</Text>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.exerciseTitle}>{ex.name}</Text>
+                      {ex.notes && ex.notes.trim() ? (
+                        <Text style={[styles.activityDate, { marginTop: 4 }]}>
+                          ✎ {ex.notes.trim()}
+                        </Text>
+                      ) : null}
+                    </View>
                   </View>
                 </View>
                 <View style={styles.tableHeader}>

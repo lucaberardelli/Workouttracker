@@ -119,20 +119,24 @@ export const styles = StyleSheet.create({
   delete: { color: '#EF4444', fontSize: 11, fontWeight: '700', padding: 4 },
   tableHeader: {
     flexDirection: 'row', alignItems: 'center',
-    marginBottom: 8, gap: 6, width: '100%'
+    marginBottom: 8, gap: 5, width: '100%'
   },
   tableLabel: {
     color: C.muted, fontSize: 10,
     fontWeight: '800', flex: 1, minWidth: 0, textAlign: 'center',
-    letterSpacing: 0.6
+    letterSpacing: 0.5
   },
   setRow: {
     flexDirection: 'row', alignItems: 'center',
-    marginBottom: 8, gap: 6, width: '100%'
+    marginBottom: 8, gap: 5, width: '100%',
+    borderRadius: 10, paddingVertical: 2
+  },
+  setRowCompleted: {
+    backgroundColor: 'rgba(16, 185, 129, 0.10)',
   },
   setNumber: {
     color: C.accent, fontSize: 12,
-    fontWeight: '800', width: 28, textAlign: 'center',
+    fontWeight: '800', width: 24, textAlign: 'center',
     flexShrink: 0
   },
   setInput: {
@@ -142,13 +146,45 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 4, textAlign: 'center',
     fontSize: Platform.OS === 'web' ? 16 : 14, fontWeight: '600'
   },
+  setInputCompleted: {
+    borderColor: 'rgba(16, 185, 129, 0.45)',
+    backgroundColor: 'rgba(16, 185, 129, 0.08)',
+  },
+  setCheckBtn: {
+    width: 32, height: 36, borderRadius: 9,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: C.light,
+    borderWidth: 1, borderColor: C.border,
+    flexShrink: 0
+  },
+  setCheckBtnDone: {
+    backgroundColor: C.accent,
+    borderColor: C.accent,
+  },
+  setCheckText: { color: C.muted, fontSize: 15, fontWeight: '900' },
+  setCheckTextDone: { color: '#09110A' },
   setRemoveBtn: {
-    width: 30, height: 36, borderRadius: 8,
+    width: 26, height: 36, borderRadius: 8,
     alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(239, 68, 68, 0.12)',
     flexShrink: 0
   },
-  setRemoveText: { color: '#EF4444', fontSize: 13, fontWeight: '800' },
+  setRemoveText: { color: '#EF4444', fontSize: 12, fontWeight: '800' },
+  exerciseActionRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0
+  },
+  iconBtn: {
+    width: 26, height: 26, borderRadius: 7,
+    backgroundColor: C.light, borderWidth: 1, borderColor: C.border,
+    alignItems: 'center', justifyContent: 'center'
+  },
+  iconBtnText: { color: C.muted, fontSize: 12, fontWeight: '800' },
+  notesInput: {
+    backgroundColor: C.light, color: C.text,
+    borderWidth: 1, borderColor: C.border,
+    borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8,
+    fontSize: Platform.OS === 'web' ? 16 : 13, marginBottom: 10
+  },
   addSet: {
     borderTopWidth: 1, borderTopColor: C.border,
     paddingTop: 13, marginTop: 7

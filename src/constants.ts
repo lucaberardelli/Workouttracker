@@ -3,6 +3,8 @@ import type { LibraryExercise } from './types';
 export const STORAGE_KEY = '@workout_tracker_pro_sessions_v1';
 export const CUSTOM_EXERCISES_KEY = '@workout_tracker_pro_custom_exercises_v1';
 export const TEMPLATES_KEY = '@workout_tracker_pro_templates_v1';
+export const BODY_METRICS_KEY = '@workout_tracker_pro_body_metrics_v1';
+export const WORKOUT_DRAFT_KEY = '@workout_tracker_pro_active_draft_v1';
 
 export const SCHEMA_VERSION_KEY = '@workout_tracker_pro_schema_version';
 export const PRE_MIGRATION_BACKUP_KEY = '@workout_tracker_pro_sessions_backup_pre_v2';

@@ -23,12 +23,14 @@ export type SetData = {
   reps: string;
   rest: string;
   rpe: string;
+  completed?: boolean;
 };
 
 export type Exercise = {
   id: number;
   name: string;
   sets: SetData[];
+  notes?: string;
 };
 
 export type WorkoutSession = {
@@ -37,6 +39,24 @@ export type WorkoutSession = {
   date: string;
   durationSeconds: number;
   exercises: Exercise[];
+};
+
+export type BodyMetricEntry = {
+  id: string;
+  date: string;
+  weight: string;
+  bodyFat: string;
+  waist: string;
+};
+
+export type ActiveWorkoutDraft = {
+  workoutName: string;
+  exercises: Exercise[];
+  nextId: number;
+  startedAt: number | null;
+  editingSessionId: string | null;
+  defaultRestSeconds: number;
+  savedAt: number;
 };
 
 export type ExercisePoint = { date: string; maxWeight: number; volume: number };

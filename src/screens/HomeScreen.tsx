@@ -12,6 +12,8 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
     sessions,
     storageReady,
     templates,
+    exercises,
+    startedAt,
     setSelectedStatName,
     startWorkout,
     startWorkoutFromTemplate,
@@ -19,6 +21,19 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
     totalMinutes,
     recordCount,
   } = app;
+
+  const hasActiveSession = exercises.length > 0 || startedAt !== null;
+  const avgSets =
+    sessions.length > 0
+      ? String(
+          Math.round(
+            sessions.reduce(
+              (acc, s) => acc + s.exercises.reduce((n, e) => n + e.sets.length, 0),
+              0
+            ) / sessions.length
+          )
+        )
+      : '0';
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
@@ -33,9 +48,16 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
               <Text style={styles.brandPro}>PRO</Text>
             </View>
           </View>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>U</Text>
-          </View>
+          <Pressable
+            style={styles.avatar}
+            onPress={() => setScreen('account')}
+            hitSlop={8}
+            accessibilityLabel="Account"
+          >
+            <Text style={styles.avatarText}>
+              {cloud.user?.email ? cloud.user.email[0].toUpperCase() : 'U'}
+            </Text>
+          </Pressable>
         </View>
 
         <View style={styles.greeting}>
@@ -50,33 +72,41 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
         <Text style={styles.sectionTitle}>Panoramica</Text>
         <View style={styles.grid}>
           <Stat label="Allenamenti" value={String(sessions.length)} unit="sessioni" />
-          <Stat label="Media serie" value={sessions.length > 0 ? String(Math.round(sessions.reduce((acc, s) => acc + s.exercises.reduce((n, e) => n + e.sets.length, 0), 0) / sessions.length)) : "0"} unit="per seduta" />
+          <Stat label="Media serie" value={avgSets} unit="per seduta" />
           <Stat label="Tempo totale" value={String(totalMinutes)} unit="min" />
           <Stat label="Record personali" value={String(recordCount)} unit="esercizi" />
         </View>
 
         <Pressable
           style={[styles.startButton, !storageReady && styles.disabledButton]}
-          onPress={startWorkout}
+          onPress={hasActiveSession ? () => setScreen('workout') : startWorkout}
           disabled={!storageReady}
         >
           <View style={{ flex: 1, minWidth: 0, paddingRight: 12 }}>
             <Text style={styles.startEyebrow}>
-              {storageReady ? 'PRONTO PER INIZIARE?' : 'CARICAMENTO IN CORSO'}
+              {!storageReady
+                ? 'CARICAMENTO IN CORSO'
+                : hasActiveSession
+                ? 'SESSIONE IN CORSO'
+                : 'PRONTO PER INIZIARE?'}
             </Text>
-            <Text style={styles.startTitle}>Nuovo allenamento</Text>
+            <Text style={styles.startTitle}>
+              {hasActiveSession ? 'Riprendi allenamento' : 'Nuovo allenamento'}
+            </Text>
             <Text style={styles.startSubtitle}>
-              Registra esercizi, serie e progressi
+              {hasActiveSession
+                ? `${exercises.length} esercizi in bozza salvata`
+                : 'Registra esercizi, serie e progressi'}
             </Text>
           </View>
-          <Text style={styles.plus}>+</Text>
+          <Text style={styles.plus}>{hasActiveSession ? '→' : '+'}</Text>
         </Pressable>
 
         {templates.length > 0 ? (
           <>
             <View style={styles.sectionRow}>
               <Text style={styles.sectionTitle}>Le tue schede</Text>
-              <Pressable onPress={() => setScreen('templates')}>
+              <Pressable onPress={() => setScreen('templates')} hitSlop={8}>
                 <Text style={styles.mutedSmall}>GESTISCI →</Text>
               </Pressable>
             </View>
@@ -85,12 +115,14 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
                 <Pressable
                   key={t.id}
                   style={styles.menuCard}
-                  onPress={() => {
-                    startWorkoutFromTemplate(t);
-                  }}
+                  onPress={() => startWorkoutFromTemplate(t)}
                 >
-                  <Text style={styles.menuTitle} numberOfLines={1}>{t.name}</Text>
-                  <Text style={styles.menuSub}>{t.exercises.length} esercizi · Tocca per avviare</Text>
+                  <Text style={styles.menuTitle} numberOfLines={1}>
+                    {t.name}
+                  </Text>
+                  <Text style={styles.menuSub}>
+                    {t.exercises.length} esercizi · Tocca per avviare
+                  </Text>
                 </Pressable>
               ))}
             </View>
@@ -98,15 +130,19 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
         ) : null}
 
         <View style={styles.sectionRow}>
-          <Text style={styles.sectionTitle}>Strumenti e impostazioni</Text>
+          <Text style={styles.sectionTitle}>Analisi & Strumenti Pro</Text>
         </View>
         <View style={styles.menuGrid}>
           {([
-            { key: 'stats', title: 'Statistiche', sub: 'Record e progressi' },
-            { key: 'templates', title: 'Schede', sub: 'I tuoi programmi' },
-            { key: 'library', title: 'Esercizi', sub: 'Libreria e personalizzati' },
-            { key: 'account', title: 'Account', sub: 'Cloud e sincronizzazione' },
-            { key: 'data', title: 'Dati', sub: 'Esporta o cancella' },
+            { key: 'heatmap', icon: '🔥', title: 'Mappa Muscoli', sub: 'Carico e recupero' },
+            { key: 'pr', icon: '🏆', title: 'Record (PR)', sub: 'Massimali storici' },
+            { key: 'stats', icon: '📈', title: 'Statistiche', sub: 'Grafici e progressi' },
+            { key: 'tools', icon: '🛠️', title: 'Utility & 1RM', sub: 'Dischi e massimali' },
+            { key: 'body', icon: '📏', title: 'Misure Corporee', sub: 'Peso e storico' },
+            { key: 'templates', icon: '📋', title: 'Schede', sub: 'I tuoi programmi' },
+            { key: 'library', icon: '🏋️', title: 'Esercizi', sub: 'Libreria e custom' },
+            { key: 'data', icon: '💾', title: 'Backup & Dati', sub: 'Esporta o importa' },
+            { key: 'account', icon: '☁️', title: 'Account Cloud', sub: 'Sincronizzazione' },
           ] as const).map(item => (
             <Pressable
               key={item.key}
@@ -116,6 +152,7 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
                 setScreen(item.key);
               }}
             >
+              <Text style={{ fontSize: 18, marginBottom: 6 }}>{item.icon}</Text>
               <Text style={styles.menuTitle}>{item.title}</Text>
               <Text style={styles.menuSub}>{item.sub}</Text>
             </Pressable>
@@ -124,7 +161,7 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
 
         <View style={styles.sectionRow}>
           <Text style={styles.sectionTitle}>Attività recente</Text>
-          <Pressable onPress={() => setScreen('history')}>
+          <Pressable onPress={() => setScreen('history')} hitSlop={8}>
             <Text style={styles.mutedSmall}>VEDI TUTTO →</Text>
           </Pressable>
         </View>
@@ -137,7 +174,8 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
           ) : (
             sessions.slice(0, 10).map(session => {
               const setCount = session.exercises.reduce(
-                (n, ex) => n + ex.sets.length, 0
+                (n, ex) => n + ex.sets.length,
+                0
               );
               const date = new Date(session.date).toLocaleDateString('it-IT');
               const volume = Math.round(getSessionVolume(session));
@@ -170,37 +208,7 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
           )}
         </View>
 
-        <Text style={styles.footer}>
-          WORKOUT TRACKER PRO · VERSIONE 0.4
-        </Text>
-      
-        <View style={{ marginTop: 24, marginBottom: 12, backgroundColor: '#18181B', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#27272A' }}>
-          <Text style={{ fontSize: 13, fontWeight: '800', color: '#A1A1AA', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 12 }}>
-            Strumenti & Analisi Pro
-          </Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 }}>
-            <Pressable onPress={() => setScreen('heatmap')} style={{ backgroundColor: '#27272A', borderRadius: 12, padding: 14, width: '48.5%' }}>
-              <Text style={{ fontSize: 18, marginBottom: 4 }}>🔥</Text>
-              <Text style={{ color: '#FAFAFA', fontWeight: '700', fontSize: 14 }}>Mappa Muscoli</Text>
-              <Text style={{ color: '#A1A1AA', fontSize: 11, marginTop: 2 }}>Carico e recupero</Text>
-            </Pressable>
-            <Pressable onPress={() => setScreen('pr')} style={{ backgroundColor: '#27272A', borderRadius: 12, padding: 14, width: '48.5%' }}>
-              <Text style={{ fontSize: 18, marginBottom: 4 }}>🏆</Text>
-              <Text style={{ color: '#FAFAFA', fontWeight: '700', fontSize: 14 }}>Record (PR)</Text>
-              <Text style={{ color: '#A1A1AA', fontSize: 11, marginTop: 2 }}>Massimali storici</Text>
-            </Pressable>
-            <Pressable onPress={() => setScreen('tools')} style={{ backgroundColor: '#27272A', borderRadius: 12, padding: 14, width: '48.5%' }}>
-              <Text style={{ fontSize: 18, marginBottom: 4 }}>🛠️</Text>
-              <Text style={{ color: '#FAFAFA', fontWeight: '700', fontSize: 14 }}>Utility & 1RM</Text>
-              <Text style={{ color: '#A1A1AA', fontSize: 11, marginTop: 2 }}>Dischi e massimali</Text>
-            </Pressable>
-            <Pressable onPress={() => setScreen('body')} style={{ backgroundColor: '#27272A', borderRadius: 12, padding: 14, width: '48.5%' }}>
-              <Text style={{ fontSize: 18, marginBottom: 4 }}>📏</Text>
-              <Text style={{ color: '#FAFAFA', fontWeight: '700', fontSize: 14 }}>Misure Corporee</Text>
-              <Text style={{ color: '#A1A1AA', fontSize: 11, marginTop: 2 }}>Peso e massa magra</Text>
-            </Pressable>
-          </View>
-        </View>
+        <Text style={styles.footer}>WORKOUT TRACKER PRO · VERSIONE 1.0</Text>
       </View>
     </ScrollView>
   );

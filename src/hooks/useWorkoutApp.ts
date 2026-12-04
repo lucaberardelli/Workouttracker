@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Platform, Share } from 'react-native';
 import { DEFAULT_EXERCISES } from '../constants';
-import { getLastExerciseSets, getSessionVolume, makeSet, newId } from '../logic/sessions';
+import {
+  getLastExerciseSets,
+  getSessionVolume,
+  makeSet,
+  newId,
+  normalizeSessions,
+} from '../logic/sessions';
 import { computeExerciseStats } from '../logic/stats';
 import type {
+  BodyMetricEntry,
   Exercise,
   LibraryExercise,
   ScreenName,
@@ -12,6 +19,7 @@ import type {
   WorkoutTemplate,
 } from '../types';
 import { Alert } from '../utils/alert';
+import { playRestFinishedAlert, primeTimerAudio } from '../utils/sound';
 
 import * as storage from '../storage/storage';
 import { useCloudSync } from './useCloudSync';
@@ -21,6 +29,8 @@ import { fetchServerSubscription } from '../premium/subscription';
 export function useWorkoutApp() {
   const [restEndAt, setRestEndAt] = useState<number | null>(null);
   const [restRemaining, setRestRemainingState] = useState<number | null>(null);
+  const [defaultRestSeconds, setDefaultRestSeconds] = useState<number>(90);
+  const [autoStartRest, setAutoStartRest] = useState<boolean>(true);
 
   function setRestRemaining(seconds: number | null) {
     if (seconds === null || seconds <= 0) {
@@ -28,15 +38,23 @@ export function useWorkoutApp() {
       setRestRemainingState(null);
       return;
     }
-    setRestEndAt(Date.now() + seconds * 1000);
-    setRestRemainingState(Math.ceil(seconds));
+    primeTimerAudio();
+    const rounded = Math.ceil(seconds);
+    setDefaultRestSeconds(rounded);
+    setRestEndAt(Date.now() + rounded * 1000);
+    setRestRemainingState(rounded);
   }
 
   useEffect(() => {
     if (restEndAt === null) return;
+    let finished = false;
     const syncRemaining = () => {
       const left = Math.ceil((restEndAt - Date.now()) / 1000);
       if (left <= 0) {
+        if (!finished) {
+          finished = true;
+          playRestFinishedAlert();
+        }
         setRestEndAt(null);
         setRestRemainingState(null);
       } else {
@@ -44,7 +62,7 @@ export function useWorkoutApp() {
       }
     };
     syncRemaining();
-    const interval = setInterval(syncRemaining, 500);
+    const interval = setInterval(syncRemaining, 400);
     return () => clearInterval(interval);
   }, [restEndAt]);
 
@@ -54,6 +72,7 @@ export function useWorkoutApp() {
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [nextId, setNextId] = useState(1);
   const [sessions, setSessions] = useState<WorkoutSession[]>([]);
+  const [bodyMetrics, setBodyMetrics] = useState<BodyMetricEntry[]>([]);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [storageReady, setStorageReady] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -67,8 +86,8 @@ export function useWorkoutApp() {
   const [detailBack, setDetailBack] = useState<'home' | 'history'>('home');
   const [selectedStatName, setSelectedStatName] = useState<string | null>(null);
   const [chartMode, setChartMode] = useState<'maxWeight' | 'volume'>('maxWeight');
-  // Premium: nelle versioni di sviluppo è attivo di default; nelle versioni pubblicate è disattivo finché non ci sono gli acquisti.
-  const [devOverridePremium, setDevOverridePremium] = useState<boolean | null>(__DEV__ ? true : null);
+  // Tutte le funzioni Pro sono sbloccate in beta / uso personale (incluso Vercel Web).
+  const [devOverridePremium, setDevOverridePremium] = useState<boolean | null>(true);
   const [serverPremium, setServerPremium] = useState<boolean>(false);
   const isPremium = devOverridePremium !== null ? devOverridePremium : serverPremium;
   const setIsPremium = (v: boolean) => setDevOverridePremium(v);
@@ -88,6 +107,15 @@ export function useWorkoutApp() {
         setSessions(data.sessions);
         setCustomExercises(data.customExercises);
         setTemplates(data.templates);
+        setBodyMetrics(data.bodyMetrics);
+        if (data.workoutDraft) {
+          setWorkoutName(data.workoutDraft.workoutName);
+          setExercises(data.workoutDraft.exercises);
+          setNextId(data.workoutDraft.nextId);
+          setStartedAt(data.workoutDraft.startedAt);
+          setEditingSessionId(data.workoutDraft.editingSessionId);
+          setDefaultRestSeconds(data.workoutDraft.defaultRestSeconds);
+        }
         if (data.sessionsError) {
           Alert.alert(
             'Attenzione',
@@ -110,6 +138,30 @@ export function useWorkoutApp() {
       active = false;
     };
   }, []);
+
+  // Salvataggio automatico della bozza di allenamento attivo (così non si perde ricaricando su iPhone).
+  useEffect(() => {
+    if (!storageReady) return;
+    const hasActiveDraft =
+      exercises.length > 0 || startedAt !== null || editingSessionId !== null;
+    if (!hasActiveDraft) {
+      void storage.saveWorkoutDraft(null).catch(error =>
+        console.error('Errore rimozione bozza allenamento:', error)
+      );
+      return;
+    }
+    void storage
+      .saveWorkoutDraft({
+        workoutName,
+        exercises,
+        nextId,
+        startedAt,
+        editingSessionId,
+        defaultRestSeconds,
+        savedAt: Date.now(),
+      })
+      .catch(error => console.error('Errore salvataggio bozza allenamento:', error));
+  }, [storageReady, workoutName, exercises, nextId, startedAt, editingSessionId, defaultRestSeconds]);
 
   function startWorkout() {
     if (!storageReady) {
@@ -134,11 +186,23 @@ export function useWorkoutApp() {
     }
 
     const id = nextId;
-    setExercises(old => [...old, {
-      id,
-      name: cleanName,
-      sets: [makeSet(id * 100)],
-    }]);
+    const prev = getLastExerciseSets(sessions, cleanName);
+    const firstSet = prev && prev[0]
+      ? makeSet(id * 100, {
+          weight: prev[0].weight,
+          reps: prev[0].reps,
+          rest: prev[0].rest || String(defaultRestSeconds),
+        })
+      : makeSet(id * 100, { rest: String(defaultRestSeconds) });
+
+    setExercises(old => [
+      ...old,
+      {
+        id,
+        name: cleanName,
+        sets: [firstSet],
+      },
+    ]);
     setNextId(id + 1);
     setExerciseName('');
   }
@@ -146,7 +210,7 @@ export function useWorkoutApp() {
   function updateSet(
     exerciseId: number,
     setId: number,
-    field: keyof SetData,
+    field: Exclude<keyof SetData, 'id' | 'completed'>,
     value: string
   ) {
     setExercises(old => old.map(ex => ex.id !== exerciseId ? ex : {
@@ -155,14 +219,66 @@ export function useWorkoutApp() {
     }));
   }
 
+  function toggleSetCompleted(exerciseId: number, setId: number) {
+    let shouldStartTimer = false;
+    setExercises(old =>
+      old.map(ex => {
+        if (ex.id !== exerciseId) return ex;
+        return {
+          ...ex,
+          sets: ex.sets.map(s => {
+            if (s.id !== setId) return s;
+            const nextCompleted = !s.completed;
+            if (nextCompleted && autoStartRest) {
+              shouldStartTimer = true;
+            }
+            return { ...s, completed: nextCompleted };
+          }),
+        };
+      })
+    );
+    if (shouldStartTimer) {
+      setRestRemaining(defaultRestSeconds);
+    }
+  }
+
+  function updateExerciseNotes(exerciseId: number, notes: string) {
+    setExercises(old =>
+      old.map(ex => (ex.id !== exerciseId ? ex : { ...ex, notes }))
+    );
+  }
+
+  function moveExercise(exerciseId: number, direction: 'up' | 'down') {
+    setExercises(old => {
+      const idx = old.findIndex(ex => ex.id === exerciseId);
+      if (idx === -1) return old;
+      const target = direction === 'up' ? idx - 1 : idx + 1;
+      if (target < 0 || target >= old.length) return old;
+      const next = [...old];
+      const [moved] = next.splice(idx, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  }
+
   function addSet(exerciseId: number) {
     setExercises(old => old.map(ex => {
       if (ex.id !== exerciseId) return ex;
       const maxSetId = ex.sets.reduce((max, s) => Math.max(max, s.id), 0);
       const id = Math.max(nextId * 1000 + exerciseId, maxSetId + 1);
+      const lastSet = ex.sets[ex.sets.length - 1];
+      const nextSet = lastSet
+        ? makeSet(id, {
+            weight: lastSet.weight,
+            reps: lastSet.reps,
+            rest: lastSet.rest || String(defaultRestSeconds),
+            rpe: '',
+            completed: false,
+          })
+        : makeSet(id, { rest: String(defaultRestSeconds) });
       return {
         ...ex,
-        sets: [...ex.sets, makeSet(id)],
+        sets: [...ex.sets, nextSet],
       };
     }));
     setNextId(n => n + 1);
@@ -354,15 +470,68 @@ export function useWorkoutApp() {
     addExercise(clean);
   }
 
+  async function addBodyMetric(
+    weight: string,
+    bodyFat: string,
+    waist: string
+  ): Promise<boolean> {
+    const cleanWeight = weight.trim();
+    const cleanFat = bodyFat.trim();
+    const cleanWaist = waist.trim();
+    if (!cleanWeight && !cleanFat && !cleanWaist) {
+      Alert.alert('Valori mancanti', 'Inserisci almeno un valore prima di salvare.');
+      return false;
+    }
+    const entry: BodyMetricEntry = {
+      id: newId(),
+      date: new Date().toISOString(),
+      weight: cleanWeight,
+      bodyFat: cleanFat,
+      waist: cleanWaist,
+    };
+    const updated = [entry, ...bodyMetrics];
+    try {
+      await storage.saveBodyMetrics(updated);
+      setBodyMetrics(updated);
+      return true;
+    } catch (error) {
+      console.error('Errore salvataggio misure corporee:', error);
+      Alert.alert('Errore', 'Non è stato possibile salvare le misure corporee.');
+      return false;
+    }
+  }
+
+  function deleteBodyMetric(id: string) {
+    Alert.alert(
+      'Eliminare misurazione?',
+      'La voce selezionata verrà rimossa dallo storico delle misure corporee.',
+      [
+        { text: 'Annulla', style: 'cancel' },
+        {
+          text: 'Elimina',
+          style: 'destructive',
+          onPress: () => {
+            const updated = bodyMetrics.filter(m => m.id !== id);
+            setBodyMetrics(updated);
+            void storage.saveBodyMetrics(updated).catch(error => {
+              console.error('Errore eliminazione misura corporea:', error);
+            });
+          },
+        },
+      ]
+    );
+  }
+
   async function exportData() {
     const payload = {
       app: 'Workout Tracker Pro',
-      version: 1,
+      version: 2,
       schemaVersion: storage.CURRENT_SCHEMA_VERSION,
       exportedAt: new Date().toISOString(),
       sessions,
       customExercises,
       templates,
+      bodyMetrics,
       overwrittenVersions: cloud.user ? await storage.loadConflicts(cloud.user.id) : [],
     };
     const json = JSON.stringify(payload, null, 2);
@@ -386,12 +555,134 @@ export function useWorkoutApp() {
     }
   }
 
+  async function importDataFromJson(
+    rawJson: string
+  ): Promise<{ ok: boolean; message: string }> {
+    const trimmed = rawJson.trim();
+    if (!trimmed) {
+      return { ok: false, message: 'Nessun dato JSON da importare.' };
+    }
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        sessions?: unknown;
+        templates?: unknown;
+        customExercises?: unknown;
+        bodyMetrics?: unknown;
+      };
+      if (!parsed || typeof parsed !== 'object') {
+        return { ok: false, message: 'Il file JSON non ha un formato valido.' };
+      }
+
+      const incomingSessions = Array.isArray(parsed.sessions)
+        ? normalizeSessions(parsed.sessions)
+        : [];
+      const incomingTemplates: WorkoutTemplate[] = Array.isArray(parsed.templates)
+        ? (parsed.templates as unknown[])
+            .filter(
+              (t): t is { id: string; name: string; exercises: unknown[] } =>
+                !!t &&
+                typeof (t as { id?: unknown }).id === 'string' &&
+                typeof (t as { name?: unknown }).name === 'string' &&
+                Array.isArray((t as { exercises?: unknown }).exercises)
+            )
+            .map(t => ({
+              id: t.id,
+              name: t.name,
+              exercises: t.exercises
+                .filter(
+                  (e): e is { name: string; sets?: unknown } =>
+                    !!e && typeof (e as { name?: unknown }).name === 'string'
+                )
+                .map(e => ({ name: e.name, sets: Math.max(1, Number(e.sets) || 1) })),
+            }))
+        : [];
+      const incomingCustom: LibraryExercise[] = Array.isArray(parsed.customExercises)
+        ? (parsed.customExercises as unknown[])
+            .filter(
+              (e): e is { name: string; group: string } =>
+                !!e &&
+                typeof (e as { name?: unknown }).name === 'string' &&
+                typeof (e as { group?: unknown }).group === 'string'
+            )
+            .map(e => ({ name: e.name, group: e.group, custom: true }))
+        : [];
+      const incomingMetrics = Array.isArray(parsed.bodyMetrics)
+        ? storage.normalizeBodyMetrics(parsed.bodyMetrics)
+        : [];
+
+      if (
+        incomingSessions.length === 0 &&
+        incomingTemplates.length === 0 &&
+        incomingCustom.length === 0 &&
+        incomingMetrics.length === 0
+      ) {
+        return {
+          ok: false,
+          message: 'Il backup non contiene allenamenti, schede, esercizi o misure da importare.',
+        };
+      }
+
+      // Unione sicura per ID/nome (conserva i dati esistenti e aggiunge/aggiorna quelli del backup).
+      const sessionMap = new Map<string, WorkoutSession>();
+      sessions.forEach(s => sessionMap.set(s.id, s));
+      incomingSessions.forEach(s => sessionMap.set(s.id, s));
+      const mergedSessions = Array.from(sessionMap.values()).sort(
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+      );
+
+      const templateMap = new Map<string, WorkoutTemplate>();
+      templates.forEach(t => templateMap.set(t.id, t));
+      incomingTemplates.forEach(t => templateMap.set(t.id, t));
+      const mergedTemplates = Array.from(templateMap.values());
+
+      const customMap = new Map<string, LibraryExercise>();
+      customExercises.forEach(e => customMap.set(e.name.toLocaleLowerCase('it-IT'), e));
+      incomingCustom.forEach(e => customMap.set(e.name.toLocaleLowerCase('it-IT'), e));
+      const mergedCustom = Array.from(customMap.values());
+
+      const metricMap = new Map<string, BodyMetricEntry>();
+      bodyMetrics.forEach(m => metricMap.set(m.id, m));
+      incomingMetrics.forEach(m => metricMap.set(m.id, m));
+      const mergedMetrics = Array.from(metricMap.values()).sort(
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+      );
+
+      await Promise.all([
+        storage.saveSessions(mergedSessions),
+        storage.saveTemplates(mergedTemplates),
+        storage.saveCustomExercises(mergedCustom),
+        storage.saveBodyMetrics(mergedMetrics),
+      ]);
+
+      setSessions(mergedSessions);
+      setTemplates(mergedTemplates);
+      setCustomExercises(mergedCustom);
+      setBodyMetrics(mergedMetrics);
+
+      return {
+        ok: true,
+        message: `Importazione completata: ${incomingSessions.length} sessioni, ${incomingTemplates.length} schede, ${incomingCustom.length} esercizi personalizzati e ${incomingMetrics.length} misure corporee.`,
+      };
+    } catch (error) {
+      console.error('Errore importazione JSON:', error);
+      return {
+        ok: false,
+        message: 'JSON non valido. Assicurati di selezionare un file esportato da Workout Tracker Pro.',
+      };
+    }
+  }
+
   async function performDeleteAll() {
     try {
       await cloud.deleteAllData();
       setSessions([]);
       setCustomExercises([]);
       setTemplates([]);
+      setBodyMetrics([]);
+      setExercises([]);
+      setStartedAt(null);
+      setEditingSessionId(null);
+      setRestRemaining(null);
       setSelectedSessionId(null);
       setSelectedStatName(null);
       setScreen('home');
@@ -505,6 +796,10 @@ export function useWorkoutApp() {
   }
 
   const totalSets = exercises.reduce((n, ex) => n + ex.sets.length, 0);
+  const completedSets = exercises.reduce(
+    (n, ex) => n + ex.sets.filter(s => s.completed).length,
+    0
+  );
   const totalVolume = sessions.reduce((sum, session) => sum + getSessionVolume(session), 0);
   const totalDuration = sessions.reduce((sum, session) => sum + session.durationSeconds, 0);
   const totalMinutes = Math.floor(totalDuration / 60);
@@ -599,6 +894,10 @@ export function useWorkoutApp() {
   return {
     restRemaining,
     setRestRemaining,
+    defaultRestSeconds,
+    setDefaultRestSeconds,
+    autoStartRest,
+    setAutoStartRest,
     cloud,
     isPremium,
     setIsPremium,
@@ -615,6 +914,9 @@ export function useWorkoutApp() {
     setNextId,
     sessions,
     setSessions,
+    bodyMetrics,
+    addBodyMetric,
+    deleteBodyMetric,
     startedAt,
     setStartedAt,
     storageReady,
@@ -655,6 +957,9 @@ export function useWorkoutApp() {
     startWorkoutFromTemplate,
     addExercise,
     updateSet,
+    toggleSetCompleted,
+    updateExerciseNotes,
+    moveExercise,
     addSet,
     removeSet,
     openSession,
@@ -670,11 +975,13 @@ export function useWorkoutApp() {
     removeCustomExercise,
     addTypedExercise,
     exportData,
+    importDataFromJson,
     performDeleteAll,
     deleteAllData,
     finishWorkout,
     exitWorkout,
     totalSets,
+    completedSets,
     totalVolume,
     totalDuration,
     totalMinutes,
