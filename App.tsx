@@ -14,6 +14,7 @@ import {
   initialWindowMetrics,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
+import { GoalOnboardingModal } from './src/components/GoalOnboardingModal';
 import { OnboardingModal } from './src/components/OnboardingModal';
 import { SessionSummaryModal } from './src/components/SessionSummaryModal';
 import { SpotlightModal } from './src/components/SpotlightModal';
@@ -26,6 +27,7 @@ import { AIProgramScreen } from './src/screens/AIProgramScreen';
 import { BodyMetricsScreen } from './src/screens/BodyMetricsScreen';
 import { DataScreen } from './src/screens/DataScreen';
 import { DetailScreen } from './src/screens/DetailScreen';
+import { GoalsScreen } from './src/screens/GoalsScreen';
 import { HistoryScreen } from './src/screens/HistoryScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { LibraryScreen } from './src/screens/LibraryScreen';
@@ -205,6 +207,8 @@ function AppContent() {
           <PaywallScreen app={app} />
         ) : app.screen === 'about' ? (
           <AboutFeedbackScreen app={app} />
+        ) : app.screen === 'goals' ? (
+          <GoalsScreen app={app} />
         ) : app.screen === 'home' ? (
           <HomeScreen app={app} onOpenSpotlight={() => setSpotlightOpen(true)} />
         ) : app.screen === 'history' ? (
@@ -388,14 +392,24 @@ function AppContent() {
           app={app}
         />
 
-        {/* #10 + #56 Schermata celebrativa post-allenamento */}
+        {/* #10 + #56 + #3 Schermata celebrativa post-allenamento con Poster PNG */}
         <SessionSummaryModal
           summary={app.lastSessionSummary}
           unit={app.preferences.unit}
+          library={app.allExercises}
+          muscleReport={app.adaptiveMuscleReport}
           onClose={() => app.setLastSessionSummary(null)}
           onShareToFeed={s => {
             void handlePublishSummaryToFeed(s);
           }}
+        />
+
+        {/* #4 Onboarding orientato agli obiettivi & Muscle Map Adattiva */}
+        <GoalOnboardingModal
+          visible={app.showGoalOnboarding}
+          preferences={app.preferences}
+          onSave={app.updatePreferences}
+          onClose={() => app.setShowGoalOnboarding(false)}
         />
 
         {/* #54 Tutorial interattivo Onboarding */}

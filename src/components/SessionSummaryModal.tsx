@@ -1,23 +1,32 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { AdaptiveMuscleReport } from '../logic/adaptiveMuscleMap';
 import { formatDuration } from '../logic/sessions';
 import { useTheme } from '../theme';
-import type { SessionSummary, WeightUnit } from '../types';
+import type { LibraryExercise, SessionSummary, WeightUnit } from '../types';
 import { buildWhatsAppSummary, shareViaWhatsApp } from '../utils/pdfReport';
+import { generateAndShareWorkoutPosterPng } from '../utils/posterGenerator';
 import { formatVolume, formatWeight } from '../utils/units';
 
 export function SessionSummaryModal({
   summary,
   unit,
+  library,
+  muscleReport,
   onClose,
   onShareToFeed,
 }: {
   summary: SessionSummary | null;
   unit: WeightUnit;
+  library: LibraryExercise[];
+  muscleReport: AdaptiveMuscleReport;
   onClose: () => void;
   onShareToFeed?: (summary: SessionSummary) => void;
 }) {
   const { palette } = useTheme();
+  const [posterBusy, setPosterBusy] = useState(false);
+  const [posterFeedback, setPosterFeedback] = useState<string | null>(null);
+
   if (!summary) return null;
 
   const waText = buildWhatsAppSummary(
@@ -26,8 +35,27 @@ export function SessionSummaryModal({
     summary.totalSets,
     summary.totalVolumeKg,
     unit,
-    summary.newPRs.map(pr => `${pr.exerciseName} ${formatWeight(pr.weightKg, unit)}`)
+    summary.newPRs.map(pr => `${pr.exerciseName} ${pr.prLabel ?? formatWeight(pr.weightKg, unit)}`)
   );
+
+  const handleGeneratePoster = async () => {
+    if (posterBusy) return;
+    setPosterBusy(true);
+    setPosterFeedback(null);
+    try {
+      const res = await generateAndShareWorkoutPosterPng({
+        session: summary.session,
+        palette,
+        unit,
+        library,
+        muscleReport,
+        newPRs: summary.newPRs,
+      });
+      setPosterFeedback(res.message);
+    } finally {
+      setPosterBusy(false);
+    }
+  };
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
@@ -49,7 +77,7 @@ export function SessionSummaryModal({
               {summary.session.name}
             </Text>
             <Text style={[localStyles.subtitle, { color: palette.muted }]}>
-              Ottimo lavoro! Ecco il riepilogo completo della sessione.
+              {muscleReport.headline}
             </Text>
 
             <View style={localStyles.statsGrid}>
@@ -86,6 +114,20 @@ export function SessionSummaryModal({
               </Text>
             </View>
 
+            {(summary.bodyweightRepsTotal ?? 0) > 0 || (summary.isometricSecondsTotal ?? 0) > 0 ? (
+              <View style={[localStyles.rowPill, { backgroundColor: palette.light, borderColor: palette.border }]}>
+                <Text style={{ color: palette.muted, fontSize: 13 }}>Lavoro a corpo libero</Text>
+                <Text style={{ color: palette.accent, fontWeight: '800', fontSize: 13 }}>
+                  {[
+                    summary.bodyweightRepsTotal ? `${summary.bodyweightRepsTotal} reps` : null,
+                    summary.isometricSecondsTotal ? `${summary.isometricSecondsTotal}s hold` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              </View>
+            ) : null}
+
             {summary.newPRs.length > 0 ? (
               <View
                 style={[
@@ -102,10 +144,41 @@ export function SessionSummaryModal({
                 </Text>
                 {summary.newPRs.map(pr => (
                   <Text key={pr.exerciseName} style={[localStyles.prLine, { color: palette.text }]}>
-                    • {pr.exerciseName}: {formatWeight(pr.weightKg, unit)} × {pr.reps} reps
+                    • {pr.exerciseName}: {pr.prLabel ?? `${formatWeight(pr.weightKg, unit)} × ${pr.reps}`}
                   </Text>
                 ))}
               </View>
+            ) : null}
+
+            {/* #3 Poster Post-Allenamento PNG 1080x1920 stile Strava / Instagram */}
+            <Pressable
+              style={[
+                localStyles.primaryBtn,
+                { backgroundColor: palette.accent, marginBottom: 10 },
+                posterBusy && { opacity: 0.6 },
+              ]}
+              onPress={() => {
+                void handleGeneratePoster();
+              }}
+              disabled={posterBusy}
+            >
+              <Text style={{ color: palette.accentText, fontWeight: '900', fontSize: 14 }}>
+                {posterBusy ? 'Generazione Poster PNG...' : '📸 Genera Poster Story (PNG)'}
+              </Text>
+            </Pressable>
+
+            {posterFeedback ? (
+              <Text
+                style={{
+                  color: palette.accent,
+                  fontSize: 12,
+                  fontWeight: '700',
+                  textAlign: 'center',
+                  marginBottom: 10,
+                }}
+              >
+                ✓ {posterFeedback}
+              </Text>
             ) : null}
 
             <Pressable
@@ -131,10 +204,10 @@ export function SessionSummaryModal({
             ) : null}
 
             <Pressable
-              style={[localStyles.primaryBtn, { backgroundColor: palette.accent, marginTop: 10 }]}
+              style={[localStyles.secondaryBtn, { borderColor: palette.border, marginTop: 10 }]}
               onPress={onClose}
             >
-              <Text style={{ color: palette.accentText, fontWeight: '900', fontSize: 14 }}>
+              <Text style={{ color: palette.text, fontWeight: '800', fontSize: 13 }}>
                 Torna alla Dashboard
               </Text>
             </Pressable>
@@ -162,7 +235,7 @@ const localStyles = StyleSheet.create({
     alignSelf: 'center',
   },
   emoji: {
-    fontSize: 40,
+    fontSize: 38,
     textAlign: 'center',
     marginBottom: 8,
   },
@@ -173,16 +246,16 @@ const localStyles = StyleSheet.create({
     textAlign: 'center',
   },
   title: {
-    fontSize: 24,
+    fontSize: 23,
     fontWeight: '900',
     textAlign: 'center',
     marginTop: 6,
   },
   subtitle: {
-    fontSize: 13,
+    fontSize: 12,
     textAlign: 'center',
     marginTop: 4,
-    marginBottom: 18,
+    marginBottom: 16,
   },
   statsGrid: {
     flexDirection: 'row',
@@ -215,13 +288,13 @@ const localStyles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,
-    marginBottom: 14,
+    marginBottom: 10,
   },
   prBox: {
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   prTitle: {
     fontSize: 13,

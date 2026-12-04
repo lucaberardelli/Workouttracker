@@ -2,7 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Share } from 'react-native';
 import { DEFAULT_EXERCISES, DEFAULT_PREFERENCES } from '../constants';
 import { createTranslator } from '../i18n';
+import { buildAdaptiveMuscleReport } from '../logic/adaptiveMuscleMap';
 import { computeBadges, computeDayStreak, computeWeeklyStreak } from '../logic/badges';
+import {
+  getLatestUserBodyWeightKg,
+  isBodyweightMode,
+  resolveTrackingMode,
+  summarizeSessionBodyweight,
+} from '../logic/bodyweight';
 import {
   detectNewPRs,
   getExerciseDefaultRest,
@@ -17,9 +24,17 @@ import {
   normalizeSessions,
 } from '../logic/sessions';
 import { computeExerciseStats } from '../logic/stats';
+import {
+  compressWorkoutForTime,
+  estimateWorkoutMinutes,
+} from '../logic/timeCompressor';
 import type {
   BodyMetricEntry,
+  CompressionSummary,
   Exercise,
+  ExerciseTrackingMode,
+  GoalMetric,
+  GoalRoadmapItem,
   LibraryExercise,
   ScreenName,
   SessionSummary,
@@ -117,6 +132,10 @@ export function useWorkoutApp() {
   const [nextId, setNextId] = useState(1);
   const [sessions, setSessions] = useState<WorkoutSession[]>([]);
   const [bodyMetrics, setBodyMetrics] = useState<BodyMetricEntry[]>([]);
+  const [goals, setGoals] = useState<GoalRoadmapItem[]>([]);
+  const [uncompressedSnapshot, setUncompressedSnapshot] = useState<Exercise[] | null>(null);
+  const [compressionSummary, setCompressionSummary] = useState<CompressionSummary | null>(null);
+  const [showGoalOnboarding, setShowGoalOnboarding] = useState(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [storageReady, setStorageReady] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -202,7 +221,11 @@ export function useWorkoutApp() {
         setCustomExercises(data.customExercises);
         setTemplates(data.templates);
         setBodyMetrics(data.bodyMetrics);
+        setGoals(data.goals);
         setPreferences(data.preferences);
+        if (!data.preferences.goalOnboardingDone) {
+          setShowGoalOnboarding(true);
+        }
         if (data.workoutDraft) {
           setWorkoutName(data.workoutDraft.workoutName);
           setExercises(data.workoutDraft.exercises);
@@ -284,6 +307,8 @@ export function useWorkoutApp() {
     setEditingSessionId(null);
     setSelectedSessionId(null);
     setExercises([]);
+    setUncompressedSnapshot(null);
+    setCompressionSummary(null);
     setExerciseName('');
     setNextId(1);
     setRestSecondsTotal(0);
@@ -294,12 +319,91 @@ export function useWorkoutApp() {
 
   function discardDraftNow() {
     setExercises([]);
+    setUncompressedSnapshot(null);
+    setCompressionSummary(null);
     setStartedAt(null);
     setActiveTemplateId(null);
     setEditingSessionId(null);
     setRestRemaining(null);
     setRestSecondsTotal(0);
     setShowDraftResumeModal(false);
+  }
+
+  // #2 Modalità "Ho solo X minuti" — compressione effimera senza mutare la scheda salvata
+  function applyTimeCompression(targetMinutes: number) {
+    const baseExercises = uncompressedSnapshot ?? exercises;
+    if (baseExercises.length === 0) return;
+    if (!uncompressedSnapshot) {
+      setUncompressedSnapshot(
+        baseExercises.map(ex => ({
+          ...ex,
+          sets: ex.sets.map(s => ({ ...s })),
+        }))
+      );
+    }
+    const { exercises: compressed, summary } = compressWorkoutForTime({
+      exercises: baseExercises,
+      targetMinutes,
+      library: allExercises,
+      goals,
+      restOverrides: preferences.exerciseRestOverrides,
+    });
+    setExercises(compressed);
+    setCompressionSummary(summary);
+    triggerHaptic('select', preferences.hapticsEnabled);
+  }
+
+  function restoreFullWorkout() {
+    if (!uncompressedSnapshot) return;
+    setExercises(uncompressedSnapshot);
+    setUncompressedSnapshot(null);
+    setCompressionSummary(null);
+    triggerHaptic('select', preferences.hapticsEnabled);
+  }
+
+  // #1 Roadmap Obiettivi con ETA
+  async function addGoal(
+    exerciseNameInput: string,
+    metric: GoalMetric,
+    targetValue: number,
+    stepSize: number
+  ): Promise<boolean> {
+    const clean = exerciseNameInput.trim();
+    if (!clean || !Number.isFinite(targetValue) || targetValue <= 0) {
+      Alert.alert('Dati incompleti', 'Seleziona un esercizio e un obiettivo valido.');
+      return false;
+    }
+    const item: GoalRoadmapItem = {
+      id: newId(),
+      exerciseName: clean,
+      metric,
+      targetValue,
+      stepSize: Math.max(0.5, stepSize),
+      createdAt: new Date().toISOString(),
+    };
+    const updated = [item, ...goals];
+    try {
+      await storage.saveGoals(updated);
+      setGoals(updated);
+      return true;
+    } catch (err) {
+      console.error('Errore salvataggio obiettivo:', err);
+      return false;
+    }
+  }
+
+  function updateGoalStep(goalId: string, stepSize: number) {
+    const updated = goals.map(g =>
+      g.id === goalId ? { ...g, stepSize: Math.max(0.5, stepSize) } : g
+    );
+    setGoals(updated);
+    void storage.saveGoals(updated);
+  }
+
+  function deleteGoal(goalId: string) {
+    const updated = goals.filter(g => g.id !== goalId);
+    setGoals(updated);
+    void storage.saveGoals(updated);
   }
 
   function addExercise(name?: string) {
@@ -697,6 +801,8 @@ export function useWorkoutApp() {
     group: string,
     extra?: {
       equipment?: string;
+      trackingMode?: ExerciseTrackingMode;
+      isCompound?: boolean;
       defaultRestSeconds?: number;
       mediaUrl?: string;
       defaultNotes?: string;
@@ -719,6 +825,8 @@ export function useWorkoutApp() {
         group,
         custom: true,
         equipment: extra?.equipment?.trim() || undefined,
+        trackingMode: extra?.trackingMode,
+        isCompound: extra?.isCompound,
         defaultRestSeconds:
           extra?.defaultRestSeconds && extra.defaultRestSeconds > 0
             ? extra.defaultRestSeconds
@@ -1047,7 +1155,13 @@ export function useWorkoutApp() {
     const previousSessions = editingSessionId
       ? sessions.filter(s => s.id !== editingSessionId)
       : sessions;
-    const newPRs = detectNewPRs(previousSessions, session.exercises);
+    const newPRs = detectNewPRs(
+      previousSessions,
+      session.exercises,
+      allExercises,
+      preferences.unit
+    );
+    const bwSummary = summarizeSessionBodyweight(session, allExercises);
 
     const updatedSessions = editingSessionId
       ? sessions.map(old => (old.id === editingSessionId ? session : old))
@@ -1060,6 +1174,8 @@ export function useWorkoutApp() {
       const wasEditing = Boolean(editingSessionId);
       setSessions(updatedSessions);
       setExercises([]);
+      setUncompressedSnapshot(null);
+      setCompressionSummary(null);
       setStartedAt(null);
       setActiveTemplateId(null);
       setRestRemaining(null);
@@ -1074,7 +1190,7 @@ export function useWorkoutApp() {
           `La sessione è stata aggiornata.\n\n${session.exercises.length} esercizi · ${session.exercises.reduce((n, ex) => n + ex.sets.length, 0)} serie`
         );
       } else {
-        // #10 + #56 Schermata celebrativa di fine allenamento con breakdown tempi e PR
+        // #10 + #56 Schermata celebrativa di fine allenamento con breakdown tempi, bodyweight e PR
         const restSecs = Math.min(durationSeconds, totalRestForSession);
         const execSecs = Math.max(0, durationSeconds - restSecs);
         const sessionSets = session.exercises.reduce((n, ex) => n + ex.sets.length, 0);
@@ -1090,7 +1206,9 @@ export function useWorkoutApp() {
           executionSeconds: execSecs,
           totalSets: sessionSets,
           completedSets: sessionDoneSets > 0 ? sessionDoneSets : sessionSets,
-          totalVolumeKg: getSessionVolume(session),
+          totalVolumeKg: getSessionVolume(session, latestUserBodyWeightKg, allExercises),
+          bodyweightRepsTotal: bwSummary.bodyweightReps,
+          isometricSecondsTotal: bwSummary.isometricSeconds,
           newPRs,
         });
       }
@@ -1161,6 +1279,7 @@ export function useWorkoutApp() {
 
   const allExercises: LibraryExercise[] = [...DEFAULT_EXERCISES, ...customExercises]
     .sort((a, b) => a.name.localeCompare(b.name, 'it'));
+  const latestUserBodyWeightKg = getLatestUserBodyWeightKg(bodyMetrics);
   const exerciseStats = computeExerciseStats(sessions);
   const recordCount = exerciseStats.filter(s => s.maxWeight > 0).length;
   const selectedStat = exerciseStats.find(s => s.name === selectedStatName) ?? null;
@@ -1168,15 +1287,36 @@ export function useWorkoutApp() {
   const badges = computeBadges({ sessions, templates, bodyMetrics });
   const dayStreak = computeDayStreak(sessions);
   const weekStreak = computeWeeklyStreak(sessions);
+  const adaptiveMuscleReport = useMemo(
+    () =>
+      buildAdaptiveMuscleReport({
+        sessions,
+        library: allExercises,
+        preferences,
+        period: 7,
+      }),
+    [sessions, allExercises, preferences]
+  );
+  const estimatedActiveMinutes = estimateWorkoutMinutes(
+    exercises,
+    allExercises,
+    preferences.exerciseRestOverrides
+  );
+  const matchesGroup = (e: LibraryExercise, grp: string) =>
+    grp === 'Tutti' ||
+    e.group === grp ||
+    (grp === 'Corpo libero' && isBodyweightMode(resolveTrackingMode(e.name, allExercises)));
   const pickerSuggestions = allExercises
-    .filter(e =>
-      (pickerGroup === 'Tutti' || e.group === pickerGroup) &&
-      e.name.toLocaleLowerCase('it-IT').includes(exerciseName.trim().toLocaleLowerCase('it-IT'))
+    .filter(
+      e =>
+        matchesGroup(e, pickerGroup) &&
+        e.name.toLocaleLowerCase('it-IT').includes(exerciseName.trim().toLocaleLowerCase('it-IT'))
     )
-    .slice(0, 12);
-  const libraryFiltered = allExercises.filter(e =>
-    (libGroup === 'Tutti' || e.group === libGroup) &&
-    e.name.toLocaleLowerCase('it-IT').includes(libSearch.trim().toLocaleLowerCase('it-IT'))
+    .slice(0, 14);
+  const libraryFiltered = allExercises.filter(
+    e =>
+      matchesGroup(e, libGroup) &&
+      e.name.toLocaleLowerCase('it-IT').includes(libSearch.trim().toLocaleLowerCase('it-IT'))
   );
 
   const cloud = useCloudSync({
@@ -1234,6 +1374,8 @@ export function useWorkoutApp() {
     setEditingSessionId(null);
     setSelectedSessionId(null);
     setExercises(fromTemplate);
+    setUncompressedSnapshot(null);
+    setCompressionSummary(null);
     setExerciseName('');
     setNextId(fromTemplate.length + 1);
     setRestSecondsTotal(0);
@@ -1257,6 +1399,19 @@ export function useWorkoutApp() {
     livePrBanner,
     showOnboarding,
     setShowOnboarding,
+    showGoalOnboarding,
+    setShowGoalOnboarding,
+    goals,
+    addGoal,
+    updateGoalStep,
+    deleteGoal,
+    uncompressedSnapshot,
+    compressionSummary,
+    estimatedActiveMinutes,
+    applyTimeCompression,
+    restoreFullWorkout,
+    adaptiveMuscleReport,
+    latestUserBodyWeightKg,
     restRemaining,
     setRestRemaining,
     restSecondsTotal,

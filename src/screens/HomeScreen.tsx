@@ -34,6 +34,8 @@ export function HomeScreen({
     dayStreak,
     weekStreak,
     badges,
+    goals,
+    adaptiveMuscleReport,
     t,
   } = app;
 
@@ -176,6 +178,44 @@ export function HomeScreen({
             </Text>
           </Pressable>
         </View>
+
+        {/* Pill adattiva Muscle Map coerente con obiettivo e frequenza settimanale (#4) */}
+        <Pressable
+          onPress={() => setScreen('heatmap')}
+          style={{
+            backgroundColor: `${adaptiveMuscleReport.accentColor}16`,
+            borderColor: adaptiveMuscleReport.accentColor,
+            borderWidth: 1,
+            borderRadius: 14,
+            paddingHorizontal: 14,
+            paddingVertical: 11,
+            marginBottom: 16,
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+          }}
+        >
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text
+              style={{
+                color: adaptiveMuscleReport.accentColor,
+                fontSize: 12,
+                fontWeight: '900',
+              }}
+              numberOfLines={1}
+            >
+              🔥 {adaptiveMuscleReport.headline}
+            </Text>
+            <Text style={{ color: palette.muted, fontSize: 11, marginTop: 2 }} numberOfLines={1}>
+              {adaptiveMuscleReport.workoutsInPeriod}/{adaptiveMuscleReport.targetWorkoutsInPeriod}{' '}
+              sedute · Piano {adaptiveMuscleReport.weeklyGoalDays}×/sett · Apri Muscle Map
+            </Text>
+          </View>
+          <Text style={{ color: adaptiveMuscleReport.accentColor, fontWeight: '800', fontSize: 13 }}>
+            →
+          </Text>
+        </Pressable>
 
         {/* #55 Pulsante Quick Start intelligente */}
         {!hasActiveSession && nextScheduledTemplate ? (
@@ -330,9 +370,10 @@ export function HomeScreen({
         <View style={styles.menuGrid}>
           {(
             [
+              { key: 'goals', icon: '🎯', title: 'Roadmap & ETA', sub: `${goals.length} obiettivi PR` },
+              { key: 'heatmap', icon: '🔥', title: 'Mappa Muscoli', sub: 'Adattiva al target' },
               { key: 'ai_program', icon: '🤖', title: 'Generatore IA', sub: 'Schede su misura' },
-              { key: 'heatmap', icon: '🔥', title: 'Mappa Muscoli', sub: 'Carico e recupero' },
-              { key: 'pr', icon: '🏆', title: 'Record (PR)', sub: 'Massimali storici' },
+              { key: 'pr', icon: '🏆', title: 'Record (PR)', sub: 'Pesi & corpo libero' },
               { key: 'stats', icon: '📈', title: 'Statistiche & PDF', sub: 'Grafici e calendario' },
               { key: 'achievements', icon: '🏅', title: 'Medaglie', sub: `${unlockedBadges}/${badges.length} traguardi` },
               { key: 'wrapped', icon: '✨', title: 'Wrapped Annuale', sub: 'Il tuo anno in cifre' },

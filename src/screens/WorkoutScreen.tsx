@@ -9,6 +9,7 @@ import {
   getExerciseRecentHistory,
   getSmartLoadSuggestion,
 } from '../logic/coaching';
+import { resolveTrackingMode } from '../logic/bodyweight';
 import {
   estimateOneRepMax,
   formatRestTime,
@@ -92,6 +93,10 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
     autoStartRest,
     setAutoStartRest,
     livePrBanner,
+    compressionSummary,
+    estimatedActiveMinutes,
+    applyTimeCompression,
+    restoreFullWorkout,
     setScreen,
     t,
   } = app;
@@ -373,6 +378,104 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
           </View>
         </View>
 
+        {/* #2 Modalità "Ho solo X minuti" (Compressione intelligente non distruttiva) */}
+        {exercises.length > 0 && !trainerMode ? (
+          <View
+            style={[
+              styles.exerciseCard,
+              {
+                backgroundColor: palette.surface,
+                borderColor: compressionSummary ? palette.accent : palette.border,
+                marginTop: 4,
+                marginBottom: 8,
+                paddingVertical: 12,
+              },
+            ]}
+          >
+            <View
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 8,
+                gap: 8,
+              }}
+            >
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.label, { color: palette.muted, marginBottom: 2 }]}>
+                  ⚡ HO SOLO X MINUTI
+                </Text>
+                <Text style={{ color: palette.text, fontSize: 12, fontWeight: '700' }}>
+                  Durata stimata attuale: ~{estimatedActiveMinutes} min
+                </Text>
+              </View>
+              {compressionSummary ? (
+                <Pressable
+                  onPress={restoreFullWorkout}
+                  style={{
+                    backgroundColor: palette.light,
+                    borderColor: palette.accent,
+                    borderWidth: 1,
+                    borderRadius: 8,
+                    paddingHorizontal: 9,
+                    paddingVertical: 5,
+                  }}
+                >
+                  <Text style={{ color: palette.accent, fontSize: 11, fontWeight: '800' }}>
+                    Ripristina completa
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {[20, 25, 30, 45].map(mins => {
+                const active = compressionSummary?.targetMinutes === mins;
+                return (
+                  <Pressable
+                    key={mins}
+                    onPress={() => applyTimeCompression(mins)}
+                    style={[
+                      styles.chip,
+                      {
+                        paddingHorizontal: 11,
+                        paddingVertical: 6,
+                        borderWidth: 1,
+                        borderColor: active ? palette.accent : palette.border,
+                        backgroundColor: active ? `${palette.accent}24` : palette.light,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: active ? palette.accent : palette.text,
+                        fontSize: 11,
+                        fontWeight: '800',
+                      }}
+                    >
+                      {mins} min
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {compressionSummary ? (
+              <Text
+                style={{
+                  color: palette.accent,
+                  fontSize: 11,
+                  fontWeight: '700',
+                  marginTop: 8,
+                  lineHeight: 16,
+                }}
+              >
+                ✓ {compressionSummary.label}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
         <View style={styles.sectionRow}>
           <Text style={[styles.sectionTitle, { color: palette.text, fontSize: fs(17) }]}>
             Esercizi
@@ -384,13 +487,15 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
 
         {/* Lista esercizi */}
         {exercises.map((ex, index) => {
+          const mode = resolveTrackingMode(ex.name, allExercises);
           const lastPerf = getLastExercisePerformance(previousSessions, ex.name);
-          const e1rm = estimateOneRepMax(ex.sets);
+          const e1rm = mode === 'weight' ? estimateOneRepMax(ex.sets) : null;
           const suggestion = getSmartLoadSuggestion(
             previousSessions,
             ex.name,
             preferences.targetRpe,
-            unit
+            unit,
+            allExercises
           );
           const historyPoints = getExerciseRecentHistory(previousSessions, ex.name, 8);
           const exRest = getExerciseDefaultRest(
@@ -612,20 +717,22 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
                   <Text style={{ color: palette.text, fontSize: 11, flex: 1, minWidth: 0, lineHeight: 16 }}>
                     ⚡ {suggestion.reason}
                   </Text>
-                  <Pressable
-                    onPress={() => applySuggestedWeight(ex.id, suggestion.recommendedKg)}
-                    style={{
-                      backgroundColor: palette.accent,
-                      borderRadius: 8,
-                      paddingHorizontal: 9,
-                      paddingVertical: 5,
-                      flexShrink: 0,
-                    }}
-                  >
-                    <Text style={{ color: palette.accentText, fontSize: 11, fontWeight: '900' }}>
-                      Applica
-                    </Text>
-                  </Pressable>
+                  {mode === 'weight' || mode === 'bodyweight_weighted' ? (
+                    <Pressable
+                      onPress={() => applySuggestedWeight(ex.id, suggestion.recommendedKg)}
+                      style={{
+                        backgroundColor: palette.accent,
+                        borderRadius: 8,
+                        paddingHorizontal: 9,
+                        paddingVertical: 5,
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Text style={{ color: palette.accentText, fontSize: 11, fontWeight: '900' }}>
+                        Applica
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               ) : null}
 
@@ -727,14 +834,22 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
                 </View>
               ) : null}
 
-              {/* Intestazione colonne allineata alla singola riga serie (iPhone 375px safe) */}
+              {/* Intestazione colonne adattata a pesi vs corpo libero / isometrici */}
               {!trainerMode ? (
                 <View style={[styles.tableHeader, { gap: 4 }]}>
                   <Text style={[styles.tableLabel, { color: palette.muted, flex: 0, width: 22 }]}>#</Text>
                   <Text style={[styles.tableLabel, { color: palette.muted, flex: 1.2 }]}>
-                    {unit.toUpperCase()}
+                    {mode === 'bodyweight_time'
+                      ? 'HOLD'
+                      : mode === 'bodyweight_reps'
+                      ? 'CORPO'
+                      : mode === 'bodyweight_weighted'
+                      ? `±${unit.toUpperCase()}`
+                      : unit.toUpperCase()}
                   </Text>
-                  <Text style={[styles.tableLabel, { color: palette.muted, flex: 0.95 }]}>REPS</Text>
+                  <Text style={[styles.tableLabel, { color: palette.muted, flex: 0.95 }]}>
+                    {mode === 'bodyweight_time' ? 'SEC' : 'REPS'}
+                  </Text>
                   <Text style={[styles.tableLabel, { color: palette.muted, flex: 0.8 }]}>RPE</Text>
                   <Text style={[styles.tableLabel, { color: palette.muted, flex: 0, width: 26 }]}>🔥</Text>
                   <Text style={[styles.tableLabel, { color: palette.muted, flex: 0, width: 30 }]}>✓</Text>
@@ -766,7 +881,11 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
                       #{setIdx + 1}
                     </Text>
                     <Text style={{ color: palette.text, fontSize: 22, fontWeight: '900', flex: 1 }}>
-                      {kgStringToInput(s.weight, unit) || '0'} {unit} × {s.reps || '0'}
+                      {mode === 'bodyweight_time'
+                        ? `${s.durationSec || s.reps || '0'}s hold`
+                        : mode === 'bodyweight_reps'
+                        ? `BW × ${s.reps || '0'} reps`
+                        : `${kgStringToInput(s.weight, unit) || (mode === 'bodyweight_weighted' ? 'BW' : '0')} ${mode === 'bodyweight_weighted' && !s.weight ? '' : unit} × ${s.reps || '0'}`}
                       {s.toFailure ? ' 🔥' : ''}
                     </Text>
                     <Pressable
@@ -794,7 +913,7 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
                     </Pressable>
                   </View>
                 ) : (
-                  /* Vista Standard compatta mobile: #1 | Kg/Lbs | Reps | RPE | 🔥 | ✓ | ✕ */
+                  /* Vista Standard compatta mobile: #1 | Carico/BW | Reps/Sec | RPE | 🔥 | ✓ | ✕ */
                   <View
                     key={s.id}
                     style={[
@@ -806,23 +925,48 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
                     <Text style={[styles.setNumber, { color: palette.accent, width: 22 }]}>
                       #{setIdx + 1}
                     </Text>
-                    <TextInput
-                      style={[
-                        styles.setInput,
-                        {
-                          flex: 1.2,
-                          backgroundColor: palette.light,
-                          borderColor: s.completed ? `${palette.accent}70` : palette.border,
-                          color: palette.text,
-                        },
-                      ]}
-                      value={kgStringToInput(s.weight, unit)}
-                      onChangeText={v => updateSet(ex.id, s.id, 'weight', inputToKgString(v, unit))}
-                      keyboardType="decimal-pad"
-                      placeholder={unit}
-                      placeholderTextColor={palette.muted}
-                      selectTextOnFocus
-                    />
+                    {mode === 'bodyweight_reps' || mode === 'bodyweight_time' ? (
+                      <View
+                        style={[
+                          styles.setInput,
+                          {
+                            flex: 1.2,
+                            backgroundColor: palette.light,
+                            borderColor: palette.border,
+                            justifyContent: 'center',
+                            alignItems: 'center',
+                          },
+                        ]}
+                      >
+                        <Text style={{ color: palette.accent, fontSize: 11, fontWeight: '800' }}>
+                          {mode === 'bodyweight_time' ? '⏱ BW' : 'BW'}
+                        </Text>
+                      </View>
+                    ) : (
+                      <TextInput
+                        style={[
+                          styles.setInput,
+                          {
+                            flex: 1.2,
+                            backgroundColor: palette.light,
+                            borderColor: s.completed ? `${palette.accent}70` : palette.border,
+                            color: palette.text,
+                          },
+                        ]}
+                        value={kgStringToInput(s.weight, unit)}
+                        onChangeText={v =>
+                          updateSet(ex.id, s.id, 'weight', inputToKgString(v, unit))
+                        }
+                        keyboardType={
+                          mode === 'bodyweight_weighted'
+                            ? 'numbers-and-punctuation'
+                            : 'decimal-pad'
+                        }
+                        placeholder={mode === 'bodyweight_weighted' ? '±0' : unit}
+                        placeholderTextColor={palette.muted}
+                        selectTextOnFocus
+                      />
+                    )}
                     <TextInput
                       style={[
                         styles.setInput,
@@ -833,10 +977,17 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
                           color: palette.text,
                         },
                       ]}
-                      value={s.reps}
-                      onChangeText={v => updateSet(ex.id, s.id, 'reps', v)}
+                      value={mode === 'bodyweight_time' ? s.durationSec ?? s.reps : s.reps}
+                      onChangeText={v =>
+                        updateSet(
+                          ex.id,
+                          s.id,
+                          mode === 'bodyweight_time' ? 'durationSec' : 'reps',
+                          v
+                        )
+                      }
                       keyboardType="number-pad"
-                      placeholder="Reps"
+                      placeholder={mode === 'bodyweight_time' ? 'Sec' : 'Reps'}
                       placeholderTextColor={palette.muted}
                       selectTextOnFocus
                     />

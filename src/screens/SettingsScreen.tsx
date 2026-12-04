@@ -268,12 +268,21 @@ export function SettingsScreen({ app }: { app: WorkoutApp }) {
           </Pressable>
         </View>
 
-        {/* Azioni rapide: Onboarding (#54), Piano Pro (#72), Chi siamo (#100) */}
+        {/* Azioni rapide: Obiettivi (#4), Onboarding (#54), Piano Pro (#72), Chi siamo (#100) */}
         <Pressable
           style={[appStyles.secondaryButton, { borderColor: palette.accent }]}
-          onPress={() => setShowOnboarding(true)}
+          onPress={() => app.setShowGoalOnboarding(true)}
         >
           <Text style={[appStyles.secondaryButtonText, { color: palette.accent }]}>
+            🧭 Modifica Obiettivi, Frequenza & Muscle Map Adattiva
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={[appStyles.secondaryButton, { marginTop: 10, borderColor: palette.border }]}
+          onPress={() => setShowOnboarding(true)}
+        >
+          <Text style={[appStyles.secondaryButtonText, { color: palette.text }]}>
             🎓 Rivedi Tutorial Interattivo (Onboarding)
           </Text>
         </Pressable>

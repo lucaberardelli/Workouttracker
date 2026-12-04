@@ -1,23 +1,33 @@
 import { DEFAULT_EXERCISES } from '../constants';
 import type { Exercise, LibraryExercise, SetData, WorkoutSession } from '../types';
+import { getEffectiveSetVolumeKg, resolveTrackingMode } from './bodyweight';
 
 export const makeSet = (id: number, overrides?: Partial<Omit<SetData, 'id'>>): SetData => ({
   id,
   weight: overrides?.weight ?? '',
   reps: overrides?.reps ?? '',
+  durationSec: overrides?.durationSec ?? '',
   rest: overrides?.rest ?? '90',
   rpe: overrides?.rpe ?? '',
   completed: overrides?.completed ?? false,
   toFailure: overrides?.toFailure ?? false,
 });
 
-export function getSessionVolume(session: WorkoutSession): number {
+export function getSessionVolume(
+  session: WorkoutSession,
+  userBodyWeightKg = 75,
+  library: LibraryExercise[] = DEFAULT_EXERCISES
+): number {
   return session.exercises.reduce((total, exercise) => {
-    return total + exercise.sets.reduce((sum, set) => {
-      const weight = Number(set.weight.replace(',', '.')) || 0;
-      const reps = Number(set.reps) || 0;
-      return sum + weight * reps;
-    }, 0);
+    const mode = resolveTrackingMode(exercise.name, library);
+    return (
+      total +
+      exercise.sets.reduce(
+        (sum, set) =>
+          sum + getEffectiveSetVolumeKg(set, exercise.name, mode, userBodyWeightKg),
+        0
+      )
+    );
   }, 0);
 }
 
@@ -61,6 +71,7 @@ export function normalizeSessions(raw: unknown): WorkoutSession[] {
               id: typeof st.id === 'number' ? st.id : (exIndex + 1) * 100 + setIndex,
               weight: String(st.weight ?? ''),
               reps: String(st.reps ?? ''),
+              durationSec: st.durationSec !== undefined ? String(st.durationSec) : '',
               rest: String(st.rest ?? ''),
               rpe: String(st.rpe ?? ''),
               completed: Boolean(st.completed),

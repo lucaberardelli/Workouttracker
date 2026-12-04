@@ -18,7 +18,8 @@ export type ScreenName =
   | 'social'
   | 'settings'
   | 'paywall'
-  | 'about';
+  | 'about'
+  | 'goals';
 
 export type ThemeId = 'emerald' | 'cobalt' | 'amber' | 'crimson' | 'monolith';
 export type AppearanceMode = 'dark' | 'light' | 'system';
@@ -26,6 +27,34 @@ export type SoundPreset = 'beep' | 'gong' | 'digital' | 'vibration';
 export type LanguageCode = 'it' | 'en' | 'es' | 'fr' | 'de' | 'pt';
 export type WeightUnit = 'kg' | 'lbs';
 export type FontScale = 'normal' | 'large' | 'xlarge';
+
+export type TrainingGoal = 'strength' | 'hypertrophy' | 'recomp' | 'wellness';
+export type ExerciseTrackingMode =
+  | 'weight'
+  | 'bodyweight_reps'
+  | 'bodyweight_weighted'
+  | 'bodyweight_time';
+
+export type GoalMetric = 'weight' | 'reps' | 'duration' | 'added_weight';
+
+export type GoalRoadmapItem = {
+  id: string;
+  exerciseName: string;
+  metric: GoalMetric;
+  targetValue: number; // sempre in kg se metrica peso/zavorra, reps o secondi altrimenti
+  stepSize: number; // es. 2.5 kg, 1.25 kg, 5 kg, 2 reps, 10 sec
+  createdAt: string;
+};
+
+export type CompressionSummary = {
+  targetMinutes: number;
+  originalMinutes: number;
+  compressedMinutes: number;
+  removedExercises: number;
+  trimmedSets: number;
+  restRecalibrated: boolean;
+  label: string;
+};
 
 export type UserPreferences = {
   themeId: ThemeId;
@@ -36,6 +65,9 @@ export type UserPreferences = {
   unit: WeightUnit;
   fontScale: FontScale;
   onboardingDone: boolean;
+  goalOnboardingDone: boolean;
+  trainingGoal: TrainingGoal;
+  focusMuscles: string[];
   targetRpe: number;
   liveNotificationsEnabled: boolean;
   weeklyGoalDays: number;
@@ -49,6 +81,8 @@ export type LibraryExercise = {
   group: string;
   custom?: boolean;
   equipment?: string;
+  trackingMode?: ExerciseTrackingMode;
+  isCompound?: boolean;
   defaultRestSeconds?: number;
   mediaUrl?: string;
   defaultNotes?: string;
@@ -74,6 +108,7 @@ export type SetData = {
   id: number;
   weight: string;
   reps: string;
+  durationSec?: string;
   rest: string;
   rpe: string;
   completed?: boolean;
@@ -125,6 +160,7 @@ export type NewPRRecord = {
   weightKg: number;
   reps: number;
   previousWeightKg: number;
+  prLabel?: string;
 };
 
 export type SessionSummary = {
@@ -135,6 +171,8 @@ export type SessionSummary = {
   totalSets: number;
   completedSets: number;
   totalVolumeKg: number;
+  bodyweightRepsTotal?: number;
+  isometricSecondsTotal?: number;
   newPRs: NewPRRecord[];
 };
 

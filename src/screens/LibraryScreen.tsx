@@ -7,7 +7,7 @@ import type { WorkoutApp } from '../hooks/useWorkoutApp';
 import { getExerciseDefaultRest } from '../logic/coaching';
 import { styles } from '../styles';
 import { useTheme } from '../theme';
-import type { LibraryExercise } from '../types';
+import type { ExerciseTrackingMode, LibraryExercise } from '../types';
 
 export function LibraryScreen({ app }: { app: WorkoutApp }) {
   const { palette } = useTheme();
@@ -30,6 +30,7 @@ export function LibraryScreen({ app }: { app: WorkoutApp }) {
   } = app;
 
   const [equipment, setEquipment] = useState<string>('Bilanciere');
+  const [trackingMode, setTrackingMode] = useState<ExerciseTrackingMode>('weight');
   const [defaultRest, setDefaultRest] = useState<string>('90');
   const [mediaUrl, setMediaUrl] = useState<string>('');
   const [defaultNotes, setDefaultNotes] = useState<string>('');
@@ -124,7 +125,31 @@ export function LibraryScreen({ app }: { app: WorkoutApp }) {
                 key={eq}
                 label={eq}
                 active={equipment === eq}
-                onPress={() => setEquipment(eq)}
+                onPress={() => {
+                  setEquipment(eq);
+                  if (eq === 'Corpo libero') setTrackingMode('bodyweight_reps');
+                  else if (eq === 'Corpo libero + zavorra') setTrackingMode('bodyweight_weighted');
+                  else setTrackingMode('weight');
+                }}
+              />
+            ))}
+          </View>
+
+          <Text style={[styles.label, { color: palette.muted }]}>MODALITÀ TRACCIAMENTO (#5)</Text>
+          <View style={styles.quickExercises}>
+            {(
+              [
+                { id: 'weight', label: 'Carico (kg/lbs)' },
+                { id: 'bodyweight_reps', label: 'Corpo libero (Reps)' },
+                { id: 'bodyweight_weighted', label: 'BW ± Zavorra' },
+                { id: 'bodyweight_time', label: 'Isometrico (Sec)' },
+              ] as Array<{ id: ExerciseTrackingMode; label: string }>
+            ).map(m => (
+              <Chip
+                key={m.id}
+                label={m.label}
+                active={trackingMode === m.id}
+                onPress={() => setTrackingMode(m.id)}
               />
             ))}
           </View>
@@ -193,6 +218,7 @@ export function LibraryScreen({ app }: { app: WorkoutApp }) {
               if (
                 addCustomExercise(newExerciseName, newExerciseGroup, {
                   equipment,
+                  trackingMode,
                   defaultRestSeconds: restSec,
                   mediaUrl,
                   defaultNotes,

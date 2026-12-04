@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   STORAGE_KEY, CUSTOM_EXERCISES_KEY, TEMPLATES_KEY,
-  BODY_METRICS_KEY, WORKOUT_DRAFT_KEY, PREFERENCES_KEY,
+  BODY_METRICS_KEY, WORKOUT_DRAFT_KEY, PREFERENCES_KEY, GOALS_KEY,
   DEFAULT_PREFERENCES,
   SCHEMA_VERSION_KEY, PRE_MIGRATION_BACKUP_KEY, CORRUPT_BACKUP_KEY,
 } from '../constants';
@@ -9,6 +9,7 @@ import type {
   ActiveWorkoutDraft,
   BodyMetricEntry,
   Exercise,
+  GoalRoadmapItem,
   LibraryExercise,
   SetData,
   UserPreferences,
@@ -31,6 +32,7 @@ export type LoadedData = {
   customExercises: LibraryExercise[];
   templates: WorkoutTemplate[];
   bodyMetrics: BodyMetricEntry[];
+  goals: GoalRoadmapItem[];
   workoutDraft: ActiveWorkoutDraft | null;
   preferences: UserPreferences;
   sessionsError: boolean;
@@ -89,6 +91,14 @@ async function loadCustomExercises(): Promise<LibraryExercise[]> {
         group: String(e.group),
         custom: true,
         equipment: typeof e.equipment === 'string' ? e.equipment : undefined,
+        trackingMode:
+          e.trackingMode === 'weight' ||
+          e.trackingMode === 'bodyweight_reps' ||
+          e.trackingMode === 'bodyweight_weighted' ||
+          e.trackingMode === 'bodyweight_time'
+            ? e.trackingMode
+            : undefined,
+        isCompound: typeof e.isCompound === 'boolean' ? e.isCompound : undefined,
         defaultRestSeconds:
           typeof e.defaultRestSeconds === 'number' && e.defaultRestSeconds > 0
             ? e.defaultRestSeconds
@@ -174,6 +184,7 @@ async function loadWorkoutDraft(): Promise<ActiveWorkoutDraft | null> {
             id: typeof st.id === 'number' ? st.id : (exIdx + 1) * 100 + setIdx,
             weight: String(st.weight ?? ''),
             reps: String(st.reps ?? ''),
+            durationSec: st.durationSec !== undefined ? String(st.durationSec) : '',
             rest: String(st.rest ?? '90'),
             rpe: String(st.rpe ?? ''),
             completed: Boolean(st.completed),
@@ -225,6 +236,41 @@ export async function savePreferences(prefs: UserPreferences): Promise<void> {
   await AsyncStorage.setItem(PREFERENCES_KEY, JSON.stringify(prefs));
 }
 
+async function loadGoals(): Promise<GoalRoadmapItem[]> {
+  try {
+    const raw = await AsyncStorage.getItem(GOALS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(g => !!g && typeof g === 'object' && typeof (g as { exerciseName?: unknown }).exerciseName === 'string')
+      .map((g, idx) => {
+        const item = g as Partial<GoalRoadmapItem>;
+        return {
+          id: typeof item.id === 'string' && item.id ? item.id : `goal-${idx}`,
+          exerciseName: String(item.exerciseName),
+          metric:
+            item.metric === 'weight' ||
+            item.metric === 'reps' ||
+            item.metric === 'duration' ||
+            item.metric === 'added_weight'
+              ? item.metric
+              : 'weight',
+          targetValue: Number(item.targetValue) || 100,
+          stepSize: Number(item.stepSize) || 2.5,
+          createdAt: typeof item.createdAt === 'string' ? item.createdAt : new Date().toISOString(),
+        };
+      });
+  } catch (error) {
+    console.error('Errore nel caricamento degli obiettivi:', error);
+    return [];
+  }
+}
+
+export async function saveGoals(list: GoalRoadmapItem[]): Promise<void> {
+  await AsyncStorage.setItem(GOALS_KEY, JSON.stringify(list));
+}
+
 export async function loadAllData(): Promise<LoadedData> {
   try {
     await migrate();
@@ -243,6 +289,7 @@ export async function loadAllData(): Promise<LoadedData> {
   const customExercises = await loadCustomExercises();
   const templates = await loadTemplates();
   const bodyMetrics = await loadBodyMetrics();
+  const goals = await loadGoals();
   const workoutDraft = await loadWorkoutDraft();
   const preferences = await loadPreferences();
   return {
@@ -250,6 +297,7 @@ export async function loadAllData(): Promise<LoadedData> {
     customExercises,
     templates,
     bodyMetrics,
+    goals,
     workoutDraft,
     preferences,
     sessionsError,
@@ -287,6 +335,7 @@ export async function clearAllData(): Promise<void> {
     AsyncStorage.removeItem(CUSTOM_EXERCISES_KEY),
     AsyncStorage.removeItem(TEMPLATES_KEY),
     AsyncStorage.removeItem(BODY_METRICS_KEY),
+    AsyncStorage.removeItem(GOALS_KEY),
     AsyncStorage.removeItem(WORKOUT_DRAFT_KEY),
     AsyncStorage.removeItem(SCHEMA_VERSION_KEY),
     AsyncStorage.removeItem(PRE_MIGRATION_BACKUP_KEY),
