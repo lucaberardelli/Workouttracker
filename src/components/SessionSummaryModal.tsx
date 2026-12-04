@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { AdaptiveMuscleReport } from '../logic/adaptiveMuscleMap';
 import { formatDuration } from '../logic/sessions';
 import { useTheme } from '../theme';
@@ -163,7 +163,11 @@ export function SessionSummaryModal({
               disabled={posterBusy}
             >
               <Text style={{ color: palette.accentText, fontWeight: '900', fontSize: 14 }}>
-                {posterBusy ? 'Generazione Poster PNG...' : '📸 Genera Poster Story (PNG)'}
+                {posterBusy
+                  ? 'Preparazione condivisione...'
+                  : Platform.OS === 'web'
+                  ? '📸 Genera Poster Story (PNG)'
+                  : '📤 Condividi Riepilogo Allenamento'}
               </Text>
             </Pressable>
 
@@ -198,7 +202,7 @@ export function SessionSummaryModal({
                 onPress={() => onShareToFeed(summary)}
               >
                 <Text style={{ color: palette.accent, fontWeight: '800', fontSize: 13 }}>
-                  👥 Pubblica nel Feed Amici
+                  🏆 Salva in Bacheca Highlights
                 </Text>
               </Pressable>
             ) : null}

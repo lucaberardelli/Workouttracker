@@ -13,10 +13,11 @@ export type SocialStoreData = {
   challenges: SocialChallenge[];
 };
 
+// Nessun utente o post finto/placeholder: tutti i dati appartengono realmente all'utente.
 export const DEFAULT_SOCIAL_DATA: SocialStoreData = {
   profile: {
-    displayName: 'Atleta Pro',
-    handle: '@atleta_pro',
+    displayName: 'Il mio profilo atleta',
+    handle: '@atleta',
     bio: 'Costanza, tecnica e progressione ogni settimana.',
     avatarEmoji: '🏋️',
     isPublic: false,
@@ -24,78 +25,34 @@ export const DEFAULT_SOCIAL_DATA: SocialStoreData = {
     sharePRs: true,
     shareBadges: true,
   },
-  feed: [
-    {
-      id: 'demo-post-1',
-      authorName: 'Marco R.',
-      authorEmoji: '🔥',
-      workoutName: 'Push Day — Petto e Tricipiti',
-      date: new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString(),
-      volumeKg: 9450,
-      setsCount: 18,
-      durationSeconds: 3420,
-      prHighlight: 'Panca piana 95 kg × 5',
-      reactions: { '💪': 4, '🔥': 3, '👏': 2 },
-      comments: [
-        {
-          id: 'c-1',
-          author: 'Giulia T.',
-          text: 'Ottima progressione sulla panca!',
-          createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-        },
-      ],
-    },
-    {
-      id: 'demo-post-2',
-      authorName: 'Elena V.',
-      authorEmoji: '⚡',
-      workoutName: 'Lower Body — Squat & Hip Thrust',
-      date: new Date(Date.now() - 22 * 60 * 60 * 1000).toISOString(),
-      volumeKg: 11200,
-      setsCount: 20,
-      durationSeconds: 3900,
-      reactions: { '💪': 6, '🔥': 5 },
-      comments: [],
-    },
-  ],
+  feed: [],
   challenges: [
     {
       id: 'ch-workouts',
-      title: 'Sfida Mensile: 16 Allenamenti',
+      title: 'Obiettivo Mensile: 16 Allenamenti',
       metric: 'workouts',
       target: 16,
       unit: 'sessioni',
       joined: true,
-      participants: [
-        { name: 'Marco R.', score: 12 },
-        { name: 'Elena V.', score: 10 },
-        { name: 'Davide L.', score: 8 },
-      ],
+      participants: [],
     },
     {
       id: 'ch-volume',
-      title: 'Club 100 Tonnellate (Mese)',
+      title: 'Traguardo Mensile: 100 Tonnellate',
       metric: 'volume',
       target: 100000,
       unit: 'kg',
       joined: true,
-      participants: [
-        { name: 'Elena V.', score: 68500 },
-        { name: 'Marco R.', score: 54200 },
-        { name: 'Giulia T.', score: 41000 },
-      ],
+      participants: [],
     },
     {
       id: 'ch-streak',
-      title: 'Streak Settimanale',
+      title: 'Costanza: 8 Settimane di Fila',
       metric: 'streak',
       target: 8,
       unit: 'settimane',
-      joined: false,
-      participants: [
-        { name: 'Davide L.', score: 6 },
-        { name: 'Marco R.', score: 5 },
-      ],
+      joined: true,
+      participants: [],
     },
   ],
 };
@@ -105,12 +62,18 @@ export async function loadSocialData(): Promise<SocialStoreData> {
     const raw = await AsyncStorage.getItem(SOCIAL_KEY);
     if (!raw) return DEFAULT_SOCIAL_DATA;
     const parsed = JSON.parse(raw) as Partial<SocialStoreData>;
+    // Rimuove eventuali vecchi post demo se presenti da una versione precedente
+    const cleanFeed = Array.isArray(parsed.feed)
+      ? parsed.feed.filter(p => !p.id.startsWith('demo-post-'))
+      : [];
+    const cleanChallenges = Array.isArray(parsed.challenges)
+      ? parsed.challenges.map(ch => ({ ...ch, participants: [] }))
+      : DEFAULT_SOCIAL_DATA.challenges;
+
     return {
       profile: { ...DEFAULT_SOCIAL_DATA.profile, ...(parsed.profile ?? {}) },
-      feed: Array.isArray(parsed.feed) ? parsed.feed : DEFAULT_SOCIAL_DATA.feed,
-      challenges: Array.isArray(parsed.challenges)
-        ? parsed.challenges
-        : DEFAULT_SOCIAL_DATA.challenges,
+      feed: cleanFeed,
+      challenges: cleanChallenges,
     };
   } catch {
     return DEFAULT_SOCIAL_DATA;

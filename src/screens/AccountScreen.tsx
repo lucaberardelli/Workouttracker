@@ -97,9 +97,9 @@ export function AccountScreen({ app }: { app: WorkoutApp }) {
 
         {!cloud.configured ? (
           <View style={styles.exerciseCard}>
-            <Text style={styles.exerciseTitle}>Cloud non configurato</Text>
+            <Text style={styles.exerciseTitle}>Sincronizzazione Cloud non attiva</Text>
             <Text style={[styles.activityDate, { marginTop: 8 }]}>
-              Mancano URL e chiave di Supabase nel file .env del progetto. Compilali, poi ferma Expo (Ctrl + C) e riavvialo con: npx expo start --web -c
+              Tutti i tuoi allenamenti restano salvati in modo sicuro nella memoria locale del dispositivo. Puoi comunque fare backup manuali in JSON nella sezione Backup & Dati.
             </Text>
           </View>
         ) : !cloud.authReady ? (
@@ -253,34 +253,6 @@ export function AccountScreen({ app }: { app: WorkoutApp }) {
             >
               <Text style={styles.secondaryButtonText}>Crea un account</Text>
             </Pressable>
-
-            {/* #91 Accesso rapido Google e Apple ID via Supabase OAuth */}
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-              <Pressable
-                style={[styles.secondaryButton, { flex: 1, borderColor: C.border }]}
-                onPress={async () => {
-                  const res = await cloud.signInWithProvider('google');
-                  setMessage({ ok: res.ok, text: res.message });
-                }}
-                disabled={busy}
-              >
-                <Text style={[styles.secondaryButtonText, { color: C.text }]}>
-                  G · Google
-                </Text>
-              </Pressable>
-              <Pressable
-                style={[styles.secondaryButton, { flex: 1, borderColor: C.border }]}
-                onPress={async () => {
-                  const res = await cloud.signInWithProvider('apple');
-                  setMessage({ ok: res.ok, text: res.message });
-                }}
-                disabled={busy}
-              >
-                <Text style={[styles.secondaryButtonText, { color: C.text }]}>
-                   · Apple ID
-                </Text>
-              </Pressable>
-            </View>
             <Pressable
               style={{ marginTop: 16, alignItems: 'center', paddingVertical: 6 }}
               onPress={() => { void handleForgotPassword(); }}

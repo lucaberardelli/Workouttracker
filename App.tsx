@@ -171,7 +171,7 @@ function AppContent() {
     await saveSocialData({ ...social, feed: [post, ...social.feed] });
     app.setLastSessionSummary(null);
     app.setScreen('social');
-    Alert.alert('Pubblicato!', 'La tua sessione è ora visibile nel Feed Amici.');
+    Alert.alert('Salvato!', 'La tua sessione è stata aggiunta alla Bacheca Highlights.');
   };
 
   return (

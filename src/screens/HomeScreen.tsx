@@ -381,12 +381,12 @@ export function HomeScreen({
               { key: 'body', icon: '📏', title: 'Misure Corporee', sub: 'Peso, vita, braccia' },
               { key: 'templates', icon: '📋', title: 'Schede & QR', sub: 'Programmi e condivisione' },
               { key: 'library', icon: '🏋️', title: 'Libreria Esercizi', sub: 'Guide, custom e riposi' },
-              { key: 'social', icon: '👥', title: 'Community & Sfide', sub: 'Feed amici e classifiche' },
+              { key: 'social', icon: '🏆', title: 'Sfide & Bacheca', sub: 'Obiettivi e highlights' },
               { key: 'data', icon: '💾', title: 'Backup & Report', sub: 'JSON, PDF e import' },
-              { key: 'account', icon: '☁️', title: 'Account Cloud', sub: 'Supabase e conflitti' },
-              { key: 'paywall', icon: '💎', title: 'Piano Pro', sub: 'Trial 14gg e vantaggi' },
+              { key: 'account', icon: '☁️', title: 'Account Cloud', sub: 'Sincronizzazione' },
+              { key: 'paywall', icon: '✨', title: 'Funzioni Incluse', sub: 'Edizione completa' },
               { key: 'settings', icon: '⚙️', title: 'Impostazioni', sub: `Tema, ${unit}, lingua` },
-              { key: 'about', icon: '💬', title: 'Chi Siamo & Bug', sub: 'Filosofia e feedback' },
+              { key: 'about', icon: '💬', title: 'Chi Siamo & Info', sub: 'Filosofia e supporto' },
             ] as const
           ).map(item => (
             <Pressable
@@ -466,7 +466,7 @@ export function HomeScreen({
         </View>
 
         <Text style={[styles.footer, { color: palette.muted }]}>
-          WORKOUT TRACKER PRO · VERSIONE 2.0
+          WORKOUT TRACKER PRO · VERSIONE 1.0
         </Text>
       </View>
     </ScrollView>

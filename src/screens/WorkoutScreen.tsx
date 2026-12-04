@@ -580,30 +580,32 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
                             </Text>
                           </Pressable>
                         ) : null}
-                        <Pressable
-                          onPress={() => {
-                            void handleVoiceToggle(ex.id);
-                          }}
-                          style={{
-                            backgroundColor:
-                              recordingExId === ex.id ? 'rgba(239,68,68,0.2)' : palette.light,
-                            borderColor: recordingExId === ex.id ? '#EF4444' : palette.border,
-                            borderWidth: 1,
-                            borderRadius: 8,
-                            paddingHorizontal: 7,
-                            paddingVertical: 3,
-                          }}
-                        >
-                          <Text
+                        {isVoiceRecordingSupported() ? (
+                          <Pressable
+                            onPress={() => {
+                              void handleVoiceToggle(ex.id);
+                            }}
                             style={{
-                              color: recordingExId === ex.id ? '#EF4444' : palette.muted,
-                              fontSize: 10,
-                              fontWeight: '700',
+                              backgroundColor:
+                                recordingExId === ex.id ? 'rgba(239,68,68,0.2)' : palette.light,
+                              borderColor: recordingExId === ex.id ? '#EF4444' : palette.border,
+                              borderWidth: 1,
+                              borderRadius: 8,
+                              paddingHorizontal: 7,
+                              paddingVertical: 3,
                             }}
                           >
-                            {recordingExId === ex.id ? '⏹ Stop Rec' : '🎙 Vocale'}
-                          </Text>
-                        </Pressable>
+                            <Text
+                              style={{
+                                color: recordingExId === ex.id ? '#EF4444' : palette.muted,
+                                fontSize: 10,
+                                fontWeight: '700',
+                              }}
+                            >
+                              {recordingExId === ex.id ? '⏹ Stop Rec' : '🎙 Vocale'}
+                            </Text>
+                          </Pressable>
+                        ) : null}
                       </View>
                     ) : null}
 

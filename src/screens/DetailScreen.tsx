@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Stat } from '../components/Stat';
 import type { WorkoutApp } from '../hooks/useWorkoutApp';
 import { resolveTrackingMode } from '../logic/bodyweight';
@@ -209,7 +209,11 @@ export function DetailScreen({ app }: { app: WorkoutApp }) {
               disabled={posterBusy}
             >
               <Text style={[styles.finishText, { color: palette.accentText }]}>
-                {posterBusy ? 'Generazione Poster PNG...' : '📸 Genera Poster Story (PNG)'}
+                {posterBusy
+                  ? 'Preparazione...'
+                  : Platform.OS === 'web'
+                  ? '📸 Genera Poster Story (PNG)'
+                  : '📤 Condividi Riepilogo Allenamento'}
               </Text>
             </Pressable>
             {posterMsg ? (

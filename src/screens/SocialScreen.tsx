@@ -12,6 +12,7 @@ import {
 import { styles as appStyles } from '../styles';
 import { useTheme } from '../theme';
 import { Alert } from '../utils/alert';
+import { buildWhatsAppSummary, shareViaWhatsApp } from '../utils/pdfReport';
 import { formatVolume } from '../utils/units';
 
 const REACTIONS = ['💪', '🔥', '👏', '🏆'];
@@ -20,7 +21,7 @@ const AVATARS = ['🏋️', '🔥', '⚡', '🦁', '🚀', '💎'];
 export function SocialScreen({ app }: { app: WorkoutApp }) {
   const { palette } = useTheme();
   const unit = app.preferences.unit;
-  const [tab, setTab] = useState<'feed' | 'challenges' | 'profile'>('feed');
+  const [tab, setTab] = useState<'challenges' | 'feed' | 'profile'>('challenges');
   const [social, setSocial] = useState<SocialStoreData>(DEFAULT_SOCIAL_DATA);
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
 
@@ -33,21 +34,28 @@ export function SocialScreen({ app }: { app: WorkoutApp }) {
     void saveSocialData(next);
   };
 
-  // Metriche reali dell'utente negli ultimi 30 giorni per le classifiche sfide (#37)
   const myMonthlyStats = useMemo(() => {
     const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
     const recent = app.sessions.filter(s => new Date(s.date).getTime() >= cutoff);
     return {
       workouts: recent.length,
-      volume: Math.round(recent.reduce((sum, s) => sum + getSessionVolume(s), 0)),
+      volume: Math.round(
+        recent.reduce(
+          (sum, s) => sum + getSessionVolume(s, app.latestUserBodyWeightKg, app.allExercises),
+          0
+        )
+      ),
       streak: app.weekStreak,
     };
-  }, [app.sessions, app.weekStreak]);
+  }, [app.sessions, app.weekStreak, app.latestUserBodyWeightKg, app.allExercises]);
 
   const shareLastSession = () => {
     const last = app.sessions[0];
     if (!last) {
-      Alert.alert('Nessuna sessione', 'Completa prima un allenamento per condividerlo nel feed.');
+      Alert.alert(
+        'Nessuna sessione',
+        'Completa prima un allenamento per aggiungerlo alla tua bacheca.'
+      );
       return;
     }
     const setsCount = last.exercises.reduce((n, ex) => n + ex.sets.length, 0);
@@ -58,7 +66,9 @@ export function SocialScreen({ app }: { app: WorkoutApp }) {
       isSelf: true,
       workoutName: last.name,
       date: last.date,
-      volumeKg: Math.round(getSessionVolume(last)),
+      volumeKg: Math.round(
+        getSessionVolume(last, app.latestUserBodyWeightKg, app.allExercises)
+      ),
       setsCount,
       durationSeconds: last.durationSeconds,
       reactions: { '💪': 1 },
@@ -66,6 +76,13 @@ export function SocialScreen({ app }: { app: WorkoutApp }) {
       comments: [],
     };
     persistSocial({ ...social, feed: [post, ...social.feed] });
+  };
+
+  const deletePost = (postId: string) => {
+    persistSocial({
+      ...social,
+      feed: social.feed.filter(p => p.id !== postId),
+    });
   };
 
   const toggleReaction = (postId: string, emoji: string) => {
@@ -98,7 +115,7 @@ export function SocialScreen({ app }: { app: WorkoutApp }) {
               ...post.comments,
               {
                 id: `cm-${Date.now()}`,
-                author: social.profile.displayName || 'Tu',
+                author: social.profile.displayName || 'Nota',
                 text,
                 createdAt: new Date().toISOString(),
               },
@@ -129,137 +146,36 @@ export function SocialScreen({ app }: { app: WorkoutApp }) {
           <Pressable onPress={() => app.setScreen('home')} hitSlop={10}>
             <Text style={[appStyles.back, { color: palette.accent }]}>{app.t('backHome')}</Text>
           </Pressable>
-          <Text style={[appStyles.brandPro, { color: palette.accent }]}>COMMUNITY & SFIDE</Text>
+          <Text style={[appStyles.brandPro, { color: palette.accent }]}>SFIDE & BACHECA</Text>
         </View>
 
         <View style={appStyles.greeting}>
-          <Text style={[appStyles.eyebrow, { color: palette.accent }]}>SOCIAL & COACHING</Text>
-          <Text style={[appStyles.heading, { color: palette.text }]}>👥 Community</Text>
+          <Text style={[appStyles.eyebrow, { color: palette.accent }]}>SFIDE & CONDIVISIONE</Text>
+          <Text style={[appStyles.heading, { color: palette.text }]}>🏆 Sfide & Profilo</Text>
           <Text style={[appStyles.subtitle, { color: palette.muted }]}>
-            Condividi i progressi, incoraggia gli amici e partecipa alle sfide mensili.
+            Monitora le tue sfide mensili reali, salva gli highlights e condividili con i tuoi amici.
           </Text>
         </View>
 
         <View style={appStyles.quickExercises}>
-          <Chip label="Feed Amici" active={tab === 'feed'} onPress={() => setTab('feed')} />
-          <Chip label="Sfide Mensili" active={tab === 'challenges'} onPress={() => setTab('challenges')} />
-          <Chip label="Profilo Pubblico" active={tab === 'profile'} onPress={() => setTab('profile')} />
+          <Chip
+            label="Sfide Mensili"
+            active={tab === 'challenges'}
+            onPress={() => setTab('challenges')}
+          />
+          <Chip
+            label="Bacheca Highlights"
+            active={tab === 'feed'}
+            onPress={() => setTab('feed')}
+          />
+          <Chip
+            label="Profilo Atleta"
+            active={tab === 'profile'}
+            onPress={() => setTab('profile')}
+          />
         </View>
 
-        {tab === 'feed' ? (
-          <>
-            <Pressable
-              style={[appStyles.secondaryButton, { marginBottom: 14, borderColor: palette.accent }]}
-              onPress={shareLastSession}
-            >
-              <Text style={[appStyles.secondaryButtonText, { color: palette.accent }]}>
-                + Condividi il tuo ultimo allenamento nel Feed
-              </Text>
-            </Pressable>
-
-            {social.feed.map(post => (
-              <View
-                key={post.id}
-                style={[
-                  localStyles.card,
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}
-              >
-                <View style={localStyles.postHeader}>
-                  <Text style={{ fontSize: 22 }}>{post.authorEmoji}</Text>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={{ color: palette.text, fontWeight: '800', fontSize: 14 }}>
-                      {post.authorName}
-                      {post.isSelf ? ' (Tu)' : ''}
-                    </Text>
-                    <Text style={{ color: palette.muted, fontSize: 11 }}>
-                      {new Date(post.date).toLocaleDateString('it-IT')} ·{' '}
-                      {formatDuration(post.durationSeconds)}
-                    </Text>
-                  </View>
-                </View>
-
-                <Text style={{ color: palette.text, fontSize: 16, fontWeight: '800', marginTop: 8 }}>
-                  {post.workoutName}
-                </Text>
-                <Text style={{ color: palette.accent, fontSize: 12, fontWeight: '700', marginTop: 3 }}>
-                  {post.setsCount} serie · {formatVolume(post.volumeKg, unit)}
-                </Text>
-                {post.prHighlight ? (
-                  <Text style={{ color: palette.text, fontSize: 12, marginTop: 4 }}>
-                    🏆 {post.prHighlight}
-                  </Text>
-                ) : null}
-
-                {/* Reazioni (#36) */}
-                <View style={localStyles.reactionsRow}>
-                  {REACTIONS.map(em => {
-                    const count = post.reactions[em] ?? 0;
-                    const active = post.myReaction === em;
-                    return (
-                      <Pressable
-                        key={em}
-                        onPress={() => toggleReaction(post.id, em)}
-                        style={[
-                          localStyles.reactPill,
-                          {
-                            backgroundColor: active ? `${palette.accent}24` : palette.light,
-                            borderColor: active ? palette.accent : palette.border,
-                          },
-                        ]}
-                      >
-                        <Text style={{ fontSize: 13 }}>{em}</Text>
-                        {count > 0 ? (
-                          <Text style={{ color: palette.text, fontSize: 11, fontWeight: '700' }}>
-                            {count}
-                          </Text>
-                        ) : null}
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                {/* Commenti (#36) */}
-                {post.comments.length > 0 ? (
-                  <View style={[localStyles.commentsBox, { borderTopColor: palette.border }]}>
-                    {post.comments.map(c => (
-                      <Text key={c.id} style={{ color: palette.text, fontSize: 12, marginTop: 4 }}>
-                        <Text style={{ fontWeight: '800', color: palette.accent }}>{c.author}: </Text>
-                        {c.text}
-                      </Text>
-                    ))}
-                  </View>
-                ) : null}
-
-                <View style={localStyles.commentInputRow}>
-                  <TextInput
-                    style={[
-                      localStyles.commentInput,
-                      {
-                        backgroundColor: palette.light,
-                        borderColor: palette.border,
-                        color: palette.text,
-                      },
-                    ]}
-                    value={commentDrafts[post.id] ?? ''}
-                    onChangeText={v => setCommentDrafts(old => ({ ...old, [post.id]: v }))}
-                    placeholder="Scrivi un commento motivazionale..."
-                    placeholderTextColor={palette.muted}
-                    onSubmitEditing={() => addComment(post.id)}
-                  />
-                  <Pressable
-                    onPress={() => addComment(post.id)}
-                    style={[localStyles.sendBtn, { backgroundColor: palette.accent }]}
-                  >
-                    <Text style={{ color: palette.accentText, fontWeight: '800', fontSize: 12 }}>
-                      Invia
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-            ))}
-          </>
-        ) : tab === 'challenges' ? (
+        {tab === 'challenges' ? (
           <>
             {social.challenges.map(ch => {
               const myScore =
@@ -268,29 +184,35 @@ export function SocialScreen({ app }: { app: WorkoutApp }) {
                   : ch.metric === 'volume'
                   ? myMonthlyStats.volume
                   : myMonthlyStats.streak;
-
-              const board = [
-                ...ch.participants,
-                ...(ch.joined
-                  ? [{ name: `${social.profile.displayName} (Tu)`, score: myScore, isSelf: true }]
-                  : []),
-              ].sort((a, b) => b.score - a.score);
+              const ratio = Math.min(1, ch.target > 0 ? myScore / ch.target : 0);
+              const pct = `${Math.round(ratio * 100)}%` as `${number}%`;
+              const completed = myScore >= ch.target;
 
               return (
                 <View
                   key={ch.id}
                   style={[
                     localStyles.card,
-                    { backgroundColor: palette.surface, borderColor: palette.border },
+                    {
+                      backgroundColor: palette.surface,
+                      borderColor: completed ? palette.accent : palette.border,
+                    },
                   ]}
                 >
                   <View style={localStyles.postHeader}>
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={{ color: palette.text, fontSize: 16, fontWeight: '800' }}>
-                        🏆 {ch.title}
+                        {completed ? '🏅 ' : '🏆 '}
+                        {ch.title}
                       </Text>
-                      <Text style={{ color: palette.muted, fontSize: 11, marginTop: 2 }}>
-                        Obiettivo: {ch.target.toLocaleString('it-IT')} {ch.unit}
+                      <Text style={{ color: palette.muted, fontSize: 12, marginTop: 3 }}>
+                        Avanzamento:{' '}
+                        <Text style={{ color: palette.accent, fontWeight: '800' }}>
+                          {ch.metric === 'volume'
+                            ? formatVolume(myScore, unit)
+                            : `${myScore} ${ch.unit}`}
+                        </Text>{' '}
+                        / {ch.metric === 'volume' ? formatVolume(ch.target, unit) : `${ch.target} ${ch.unit}`}
                       </Text>
                     </View>
                     <Pressable
@@ -298,58 +220,189 @@ export function SocialScreen({ app }: { app: WorkoutApp }) {
                       style={[
                         localStyles.joinBtn,
                         {
-                          backgroundColor: ch.joined ? palette.light : palette.accent,
-                          borderColor: ch.joined ? palette.border : palette.accent,
+                          backgroundColor: ch.joined ? `${palette.accent}20` : palette.light,
+                          borderColor: ch.joined ? palette.accent : palette.border,
                         },
                       ]}
                     >
                       <Text
                         style={{
-                          color: ch.joined ? palette.muted : palette.accentText,
+                          color: ch.joined ? palette.accent : palette.muted,
                           fontSize: 11,
                           fontWeight: '800',
                         }}
                       >
-                        {ch.joined ? 'Iscritto ✓' : 'Partecipa'}
+                        {ch.joined ? 'Attiva ✓' : 'Attiva'}
                       </Text>
                     </Pressable>
                   </View>
 
-                  <View style={{ marginTop: 12, gap: 6 }}>
-                    {board.map((p, idx) => (
-                      <View
-                        key={`${p.name}-${idx}`}
-                        style={[
-                          localStyles.leaderRow,
-                          {
-                            backgroundColor: p.isSelf ? `${palette.accent}18` : palette.light,
-                            borderColor: p.isSelf ? palette.accent : palette.border,
-                          },
-                        ]}
-                      >
-                        <Text style={{ color: palette.accent, fontWeight: '900', width: 24 }}>
-                          #{idx + 1}
-                        </Text>
-                        <Text
-                          style={{ color: palette.text, fontWeight: p.isSelf ? '800' : '600', flex: 1 }}
-                          numberOfLines={1}
-                        >
-                          {p.name}
-                        </Text>
-                        <Text style={{ color: palette.text, fontWeight: '800', fontSize: 12 }}>
-                          {ch.metric === 'volume'
-                            ? formatVolume(p.score, unit)
-                            : `${p.score} ${ch.unit}`}
-                        </Text>
-                      </View>
-                    ))}
+                  <View style={[localStyles.track, { backgroundColor: palette.light }]}>
+                    <View
+                      style={[
+                        localStyles.fill,
+                        { width: pct, backgroundColor: palette.accent },
+                      ]}
+                    />
                   </View>
                 </View>
               );
             })}
           </>
+        ) : tab === 'feed' ? (
+          <>
+            <Pressable
+              style={[appStyles.secondaryButton, { marginBottom: 14, borderColor: palette.accent }]}
+              onPress={shareLastSession}
+            >
+              <Text style={[appStyles.secondaryButtonText, { color: palette.accent }]}>
+                + Salva il tuo ultimo allenamento in Bacheca
+              </Text>
+            </Pressable>
+
+            {social.feed.length === 0 ? (
+              <View
+                style={[
+                  localStyles.card,
+                  { backgroundColor: palette.surface, borderColor: palette.border },
+                ]}
+              >
+                <Text style={{ color: palette.muted, textAlign: 'center', lineHeight: 20 }}>
+                  La tua bacheca highlights è vuota. Tocca il pulsante sopra o pubblica una sessione a fine allenamento per conservare i tuoi momenti migliori.
+                </Text>
+              </View>
+            ) : (
+              social.feed.map(post => (
+                <View
+                  key={post.id}
+                  style={[
+                    localStyles.card,
+                    { backgroundColor: palette.surface, borderColor: palette.border },
+                  ]}
+                >
+                  <View style={localStyles.postHeader}>
+                    <Text style={{ fontSize: 22 }}>{post.authorEmoji}</Text>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={{ color: palette.text, fontWeight: '800', fontSize: 14 }}>
+                        {post.authorName}
+                      </Text>
+                      <Text style={{ color: palette.muted, fontSize: 11 }}>
+                        {new Date(post.date).toLocaleDateString('it-IT')} ·{' '}
+                        {formatDuration(post.durationSeconds)}
+                      </Text>
+                    </View>
+                    <Pressable onPress={() => deletePost(post.id)} hitSlop={8}>
+                      <Text style={appStyles.delete}>Elimina</Text>
+                    </Pressable>
+                  </View>
+
+                  <Text
+                    style={{ color: palette.text, fontSize: 16, fontWeight: '800', marginTop: 8 }}
+                  >
+                    {post.workoutName}
+                  </Text>
+                  <Text
+                    style={{ color: palette.accent, fontSize: 12, fontWeight: '700', marginTop: 3 }}
+                  >
+                    {post.setsCount} serie · {formatVolume(post.volumeKg, unit)}
+                  </Text>
+                  {post.prHighlight ? (
+                    <Text style={{ color: palette.text, fontSize: 12, marginTop: 4 }}>
+                      🏆 {post.prHighlight}
+                    </Text>
+                  ) : null}
+
+                  <View style={localStyles.reactionsRow}>
+                    {REACTIONS.map(em => {
+                      const count = post.reactions[em] ?? 0;
+                      const active = post.myReaction === em;
+                      return (
+                        <Pressable
+                          key={em}
+                          onPress={() => toggleReaction(post.id, em)}
+                          style={[
+                            localStyles.reactPill,
+                            {
+                              backgroundColor: active ? `${palette.accent}24` : palette.light,
+                              borderColor: active ? palette.accent : palette.border,
+                            },
+                          ]}
+                        >
+                          <Text style={{ fontSize: 13 }}>{em}</Text>
+                          {count > 0 ? (
+                            <Text style={{ color: palette.text, fontSize: 11, fontWeight: '700' }}>
+                              {count}
+                            </Text>
+                          ) : null}
+                        </Pressable>
+                      );
+                    })}
+                    <Pressable
+                      onPress={() => {
+                        const msg = buildWhatsAppSummary(
+                          post.workoutName,
+                          post.durationSeconds,
+                          post.setsCount,
+                          post.volumeKg,
+                          unit,
+                          post.prHighlight ? [post.prHighlight] : []
+                        );
+                        void shareViaWhatsApp(msg);
+                      }}
+                      style={[
+                        localStyles.reactPill,
+                        { backgroundColor: palette.light, borderColor: palette.border },
+                      ]}
+                    >
+                      <Text style={{ color: palette.accent, fontSize: 11, fontWeight: '800' }}>
+                        📲 Invia
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  {post.comments.length > 0 ? (
+                    <View style={[localStyles.commentsBox, { borderTopColor: palette.border }]}>
+                      {post.comments.map(c => (
+                        <Text key={c.id} style={{ color: palette.text, fontSize: 12, marginTop: 4 }}>
+                          <Text style={{ fontWeight: '800', color: palette.accent }}>
+                            {c.author}:{' '}
+                          </Text>
+                          {c.text}
+                        </Text>
+                      ))}
+                    </View>
+                  ) : null}
+
+                  <View style={localStyles.commentInputRow}>
+                    <TextInput
+                      style={[
+                        localStyles.commentInput,
+                        {
+                          backgroundColor: palette.light,
+                          borderColor: palette.border,
+                          color: palette.text,
+                        },
+                      ]}
+                      value={commentDrafts[post.id] ?? ''}
+                      onChangeText={v => setCommentDrafts(old => ({ ...old, [post.id]: v }))}
+                      placeholder="Aggiungi una nota personale..."
+                      placeholderTextColor={palette.muted}
+                      onSubmitEditing={() => addComment(post.id)}
+                    />
+                    <Pressable
+                      onPress={() => addComment(post.id)}
+                      style={[localStyles.sendBtn, { backgroundColor: palette.accent }]}
+                    >
+                      <Text style={{ color: palette.accentText, fontWeight: '800', fontSize: 12 }}>
+                        Salva
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))
+            )}
+          </>
         ) : (
-          /* Profilo pubblico opzionale (#33) */
           <View
             style={[
               localStyles.card,
@@ -381,7 +434,7 @@ export function SocialScreen({ app }: { app: WorkoutApp }) {
               ))}
             </View>
 
-            <Text style={[appStyles.label, { color: palette.muted }]}>NOME VISUALIZZATO</Text>
+            <Text style={[appStyles.label, { color: palette.muted }]}>NOME ATLETA</Text>
             <TextInput
               style={[
                 appStyles.input,
@@ -400,7 +453,7 @@ export function SocialScreen({ app }: { app: WorkoutApp }) {
               }
             />
 
-            <Text style={[appStyles.label, { color: palette.muted }]}>BIO</Text>
+            <Text style={[appStyles.label, { color: palette.muted }]}>MOTTO / BIO</Text>
             <TextInput
               style={[
                 appStyles.input,
@@ -415,40 +468,6 @@ export function SocialScreen({ app }: { app: WorkoutApp }) {
                 persistSocial({ ...social, profile: { ...social.profile, bio: v } })
               }
             />
-
-            <Text style={[appStyles.label, { color: palette.muted }]}>PRIVACY PROFILO</Text>
-            {(
-              [
-                { key: 'isPublic', label: 'Profilo pubblico visibile agli amici' },
-                { key: 'shareWorkouts', label: 'Mostra allenamenti completati' },
-                { key: 'sharePRs', label: 'Mostra Record Personali (PR)' },
-                { key: 'shareBadges', label: 'Mostra Medaglie sbloccate' },
-              ] as const
-            ).map(item => {
-              const active = social.profile[item.key];
-              return (
-                <Pressable
-                  key={item.key}
-                  onPress={() =>
-                    persistSocial({
-                      ...social,
-                      profile: { ...social.profile, [item.key]: !active },
-                    })
-                  }
-                  style={[
-                    localStyles.toggleRow,
-                    { borderBottomColor: palette.border },
-                  ]}
-                >
-                  <Text style={{ color: palette.text, fontSize: 13, flex: 1, paddingRight: 10 }}>
-                    {item.label}
-                  </Text>
-                  <Text style={{ color: active ? palette.accent : palette.muted, fontWeight: '800', fontSize: 12 }}>
-                    {active ? 'ATTIVO ✓' : 'PRIVATO'}
-                  </Text>
-                </Pressable>
-              );
-            })}
           </View>
         )}
       </View>
@@ -467,6 +486,16 @@ const localStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  track: {
+    height: 8,
+    borderRadius: 4,
+    overflow: 'hidden',
+    marginTop: 12,
+  },
+  fill: {
+    height: '100%',
+    borderRadius: 4,
   },
   reactionsRow: {
     flexDirection: 'row',
@@ -500,7 +529,7 @@ const localStyles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    fontSize: 14,
+    fontSize: 16,
   },
   sendBtn: {
     borderRadius: 10,
@@ -514,15 +543,6 @@ const localStyles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  leaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 8,
-  },
   avatarPick: {
     width: 44,
     height: 44,
@@ -530,12 +550,5 @@ const localStyles = StyleSheet.create({
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  toggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
   },
 });

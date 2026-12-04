@@ -292,7 +292,7 @@ export function SettingsScreen({ app }: { app: WorkoutApp }) {
           onPress={() => setScreen('paywall')}
         >
           <Text style={[appStyles.secondaryButtonText, { color: palette.text }]}>
-            💎 Piano Pro, Free Trial & Abbonamento
+            ✨ Funzioni Incluse nell’App
           </Text>
         </Pressable>
 
@@ -301,7 +301,7 @@ export function SettingsScreen({ app }: { app: WorkoutApp }) {
           onPress={() => setScreen('about')}
         >
           <Text style={[appStyles.secondaryButtonText, { color: palette.text }]}>
-            💬 Feedback, Bug Report & Chi Siamo
+            💬 Disclaimer, Supporto & Chi Siamo
           </Text>
         </Pressable>
       </View>

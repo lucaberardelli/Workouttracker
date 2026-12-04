@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Dimensions,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -16,6 +17,11 @@ import { loadFeedbackReports, saveFeedbackReport } from '../storage/social';
 import { styles as appStyles } from '../styles';
 import { useTheme } from '../theme';
 import type { FeedbackReport } from '../types';
+
+const SUPPORT_EMAIL = 'lucabera2007@gmail.com';
+const PRIVACY_URL = 'https://lucaberardelli.github.io/workout-tracker-pro-legal/privacy';
+const DELETE_ACCOUNT_URL =
+  'https://lucaberardelli.github.io/workout-tracker-pro-legal/delete-account';
 
 export function AboutFeedbackScreen({ app }: { app: WorkoutApp }) {
   const { palette } = useTheme();
@@ -41,7 +47,7 @@ export function AboutFeedbackScreen({ app }: { app: WorkoutApp }) {
       message: clean,
       createdAt: new Date().toISOString(),
       meta: {
-        appVersion: '2.0.0',
+        appVersion: '1.0.0',
         platform: Platform.OS,
         viewport: `${Math.round(width)}x${Math.round(height)}`,
         theme: app.preferences.themeId,
@@ -55,9 +61,11 @@ export function AboutFeedbackScreen({ app }: { app: WorkoutApp }) {
       setHistory(next);
       if (supabase) {
         try {
-          await (supabase.from('app_feedback') as unknown as {
-            insert: (row: unknown) => Promise<unknown>;
-          }).insert({
+          await (
+            supabase.from('app_feedback') as unknown as {
+              insert: (row: unknown) => Promise<unknown>;
+            }
+          ).insert({
             id: report.id,
             user_id: app.cloud.user?.id ?? null,
             category: report.category,
@@ -65,7 +73,7 @@ export function AboutFeedbackScreen({ app }: { app: WorkoutApp }) {
             meta: report.meta,
           });
         } catch {
-          // Rimane salvato localmente se la tabella cloud non è ancora creata
+          // Rimane salvato localmente se la tabella cloud non è ancora attiva
         }
       }
       setMessage('');
@@ -86,10 +94,9 @@ export function AboutFeedbackScreen({ app }: { app: WorkoutApp }) {
           <Pressable onPress={() => app.setScreen('home')} hitSlop={10}>
             <Text style={[appStyles.back, { color: palette.accent }]}>{app.t('backHome')}</Text>
           </Pressable>
-          <Text style={[appStyles.brandPro, { color: palette.accent }]}>CHI SIAMO & FEEDBACK</Text>
+          <Text style={[appStyles.brandPro, { color: palette.accent }]}>CHI SIAMO & SUPPORTO</Text>
         </View>
 
-        {/* #100 Pagina Chi siamo / La nostra filosofia */}
         <View style={appStyles.greeting}>
           <Text style={[appStyles.eyebrow, { color: palette.accent }]}>LA NOSTRA FILOSOFIA</Text>
           <Text style={[appStyles.heading, { color: palette.text }]}>Workout Tracker Pro.</Text>
@@ -109,9 +116,9 @@ export function AboutFeedbackScreen({ app }: { app: WorkoutApp }) {
           </Text>
           <Text style={[localStyles.body, { color: palette.muted }]}>
             Crediamo che un diario di allenamento non debba mai rallentarti tra una serie e l’altra.
-            Workout Tracker Pro è progettata con architettura Offline-First, zero attriti e dati sempre
-            di tua proprietà: registri in 2 tap, analizzi i tuoi PR, visualizzi il volume muscolare
-            e costruisci progressi reali settimana dopo settimana.
+            Workout Tracker Pro è progettata con architettura Offline-First, zero pubblicità e dati
+            sempre di tua proprietà: registri in 2 tap, analizzi i tuoi PR, visualizzi la Muscle Map
+            adattiva e costruisci progressi reali nel tempo.
           </Text>
 
           <View style={[localStyles.pillarRow, { borderTopColor: palette.border }]}>
@@ -119,12 +126,46 @@ export function AboutFeedbackScreen({ app }: { app: WorkoutApp }) {
               ⚡ Velocità · 📊 Dati reali · 🔒 Privacy & Offline-First
             </Text>
           </View>
-          <Text style={{ color: palette.muted, fontSize: 12, marginTop: 8 }}>
-            Supporto & contatti: support@workouttrackerpro.app
+
+          <Pressable
+            onPress={() => {
+              void Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=Supporto%20Workout%20Tracker%20Pro`);
+            }}
+            style={{ marginTop: 10 }}
+          >
+            <Text style={{ color: palette.accent, fontSize: 13, fontWeight: '700' }}>
+              ✉️ Supporto diretto: {SUPPORT_EMAIL}
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* Disclaimer Salute/Fitness & Fonti Formule (Apple Guideline 1.4.1) */}
+        <View
+          style={[
+            localStyles.card,
+            { backgroundColor: palette.surface, borderColor: palette.border },
+          ]}
+        >
+          <Text style={[localStyles.cardTitle, { color: palette.text }]}>
+            🩺 Disclaimer Fitness & Fonti Scientifiche
+          </Text>
+          <Text style={[localStyles.body, { color: palette.muted }]}>
+            Workout Tracker Pro è uno strumento di tracciamento personale per il fitness e{' '}
+            <Text style={{ color: palette.text, fontWeight: '700' }}>
+              non è un dispositivo medico
+            </Text>
+            . Le stime di carico, massimale teorico (1RM), volume muscolare, recupero e i programmi
+            generati hanno finalità esclusivamente informative e non sostituiscono il parere di un
+            medico, fisioterapista o preparatore atletico qualificato. Prima di iniziare un nuovo
+            programma di allenamento o in presenza di dolore/infortuni, consulta sempre un medico.
+          </Text>
+          <Text style={[localStyles.body, { color: palette.muted, marginTop: 8, fontSize: 12 }]}>
+            Riferimenti formule 1RM impiegate: Brzycki M. (1993, JOPERD), Epley B. (1985, Boyd Epley
+            Workout) e Lander J. (1984, NSCA Journal).
           </Text>
         </View>
 
-        {/* #99 Feedback e Bug Report integrato */}
+        {/* Feedback e Bug Report integrato */}
         <View
           style={[
             localStyles.card,
@@ -135,13 +176,21 @@ export function AboutFeedbackScreen({ app }: { app: WorkoutApp }) {
             🐞 Feedback & Bug Report
           </Text>
           <Text style={[localStyles.body, { color: palette.muted, marginBottom: 12 }]}>
-            Segnala un problema tecnico o proponi una nuova funzione. Alleghiamo automaticamente
-            solo metadati tecnici non sensibili (piattaforma, risoluzione, tema).
+            Segnala un problema tecnico o proponi un miglioramento. Alleghiamo solo metadati tecnici
+            non sensibili (piattaforma, risoluzione, versione).
           </Text>
 
           <View style={appStyles.quickExercises}>
-            <Chip label="Bug / Problema" active={category === 'bug'} onPress={() => setCategory('bug')} />
-            <Chip label="Nuova funzione" active={category === 'feature'} onPress={() => setCategory('feature')} />
+            <Chip
+              label="Bug / Problema"
+              active={category === 'bug'}
+              onPress={() => setCategory('bug')}
+            />
+            <Chip
+              label="Nuova funzione"
+              active={category === 'feature'}
+              onPress={() => setCategory('feature')}
+            />
             <Chip label="Altro" active={category === 'other'} onPress={() => setCategory('other')} />
           </View>
 
@@ -202,7 +251,8 @@ export function AboutFeedbackScreen({ app }: { app: WorkoutApp }) {
                 style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: palette.border }}
               >
                 <Text style={{ color: palette.accent, fontSize: 10, fontWeight: '800' }}>
-                  {item.category.toUpperCase()} · {new Date(item.createdAt).toLocaleDateString('it-IT')}
+                  {item.category.toUpperCase()} ·{' '}
+                  {new Date(item.createdAt).toLocaleDateString('it-IT')}
                 </Text>
                 <Text style={{ color: palette.text, fontSize: 13, marginTop: 3 }}>
                   {item.message}
@@ -211,6 +261,27 @@ export function AboutFeedbackScreen({ app }: { app: WorkoutApp }) {
             ))}
           </View>
         ) : null}
+
+        <View style={{ alignItems: 'center', gap: 8, marginTop: 6 }}>
+          <Pressable
+            onPress={() => {
+              void Linking.openURL(PRIVACY_URL);
+            }}
+          >
+            <Text style={{ color: palette.muted, fontSize: 12, textDecorationLine: 'underline' }}>
+              Informativa sulla privacy
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              void Linking.openURL(DELETE_ACCOUNT_URL);
+            }}
+          >
+            <Text style={{ color: palette.muted, fontSize: 12, textDecorationLine: 'underline' }}>
+              Istruzioni eliminazione account e dati
+            </Text>
+          </Pressable>
+        </View>
       </View>
     </ScrollView>
   );
