@@ -1,3 +1,18 @@
+export type ScreenName =
+  | 'home'
+  | 'workout'
+  | 'detail'
+  | 'history'
+  | 'stats'
+  | 'templates'
+  | 'library'
+  | 'data'
+  | 'account'
+  | 'tools'
+  | 'pr'
+  | 'heatmap'
+  | 'body';
+
 export type LibraryExercise = { name: string; group: string; custom?: boolean };
 export type TemplateExercise = { name: string; sets: number };
 export type WorkoutTemplate = { id: string; name: string; exercises: TemplateExercise[] };

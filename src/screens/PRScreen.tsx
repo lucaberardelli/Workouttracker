@@ -1,66 +1,158 @@
-// @ts-nocheck
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { WorkoutApp } from '../hooks/useWorkoutApp';
+import { estimateOneRepMax, toNumber } from '../logic/sessions';
+import { styles as appStyles } from '../styles';
 import { C } from '../theme';
 
-export function PRScreen({ app }: { app: any }) {
+type PRRecord = {
+  name: string;
+  weight: number;
+  reps: number;
+  estimated1RM: number | null;
+  date: string;
+};
+
+export function PRScreen({ app }: { app: WorkoutApp }) {
   const sessions = app.sessions || [];
-  
-  // Estraiamo i record massimi di peso per esercizio dalle sessioni salvate
-  const prs: { [key: string]: { weight: number; reps: number; date: string } } = {};
-  
+
+  const prs = new Map<string, PRRecord>();
+
   for (const s of sessions) {
     for (const ex of s.exercises || []) {
-      const name = ex.name || 'Esercizio';
+      const displayName = (ex.name || 'Esercizio').trim();
+      const key = displayName.toLocaleLowerCase('it-IT');
       for (const set of ex.sets || []) {
-        const w = parseFloat(set.weight) || 0;
-        const r = parseInt(set.reps) || 0;
-        if (w > 0) {
-          if (!prs[name] || w > prs[name].weight) {
-            prs[name] = { weight: w, reps: r, date: s.date ? new Date(s.date).toLocaleDateString() : 'Recente' };
-          }
+        const w = toNumber(set.weight);
+        const r = Math.floor(toNumber(set.reps));
+        if (w <= 0) continue;
+
+        const current = prs.get(key);
+        const isBetter =
+          !current ||
+          w > current.weight ||
+          (w === current.weight && r > current.reps);
+
+        if (isBetter) {
+          const parsedDate = s.date ? new Date(s.date) : null;
+          const dateLabel =
+            parsedDate && Number.isFinite(parsedDate.getTime())
+              ? parsedDate.toLocaleDateString('it-IT')
+              : 'Recente';
+          prs.set(key, {
+            name: current?.name ?? displayName,
+            weight: w,
+            reps: r,
+            estimated1RM: r > 0 ? estimateOneRepMax([{ weight: String(w), reps: String(r) }]) : null,
+            date: dateLabel,
+          });
         }
       }
     }
   }
 
-  const prList = Object.keys(prs).map(name => ({ name, ...prs[name] }));
+  const prList = Array.from(prs.values()).sort((a, b) =>
+    a.name.localeCompare(b.name, 'it')
+  );
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
-      <Pressable onPress={() => app.setScreen('home')} style={styles.backBtn}>
-        <Text style={styles.backText}>← Torna alla Home</Text>
-      </Pressable>
-
-      <Text style={styles.headerTitle}>🏆 Record Personali (PR)</Text>
-      <Text style={styles.headerSubtitle}>I tuoi massimali storici calcolati dai tuoi allenamenti</Text>
-
-      {prList.length === 0 ? (
-        <View style={styles.card}>
-          <Text style={{ color: C.muted, textAlign: 'center' }}>Nessun PR registrato. Completa un allenamento inserendo peso e ripetizioni!</Text>
+    <ScrollView contentContainerStyle={appStyles.page}>
+      <View style={appStyles.container}>
+        <View style={appStyles.header}>
+          <Pressable onPress={() => app.setScreen('home')} hitSlop={10}>
+            <Text style={appStyles.back}>← Torna alla Home</Text>
+          </Pressable>
+          <Text style={appStyles.brandPro}>RECORD (PR)</Text>
         </View>
-      ) : (
-        prList.map((pr, idx) => (
-          <View key={idx} style={styles.card}>
-            <Text style={styles.exerciseName}>{pr.name}</Text>
-            <Text style={styles.prValue}>{pr.weight} kg <Text style={styles.prSub}>× {pr.reps} reps</Text></Text>
-            <Text style={styles.dateText}>Stabilito il: {pr.date}</Text>
+
+        <View style={appStyles.greeting}>
+          <Text style={appStyles.eyebrow}>MASSIMALI STORICI</Text>
+          <Text style={appStyles.heading}>🏆 Record Personali</Text>
+          <Text style={appStyles.subtitle}>
+            I tuoi carichi migliori calcolati dagli allenamenti salvati.
+          </Text>
+        </View>
+
+        {prList.length === 0 ? (
+          <View style={localStyles.card}>
+            <Text style={{ color: C.muted, textAlign: 'center', lineHeight: 20 }}>
+              Nessun PR registrato. Completa un allenamento inserendo peso e ripetizioni!
+            </Text>
           </View>
-        ))
-      )}
+        ) : (
+          prList.map(pr => (
+            <View key={pr.name} style={localStyles.card}>
+              <Text style={localStyles.exerciseName}>{pr.name}</Text>
+              <View style={localStyles.prRow}>
+                <Text style={localStyles.prValue}>
+                  {pr.weight.toLocaleString('it-IT')} kg{' '}
+                  <Text style={localStyles.prSub}>× {pr.reps} reps</Text>
+                </Text>
+                {pr.estimated1RM !== null ? (
+                  <View style={localStyles.badge}>
+                    <Text style={localStyles.badgeText}>
+                      1RM ~{pr.estimated1RM.toLocaleString('it-IT')} kg
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={localStyles.dateText}>Stabilito il: {pr.date}</Text>
+            </View>
+          ))
+        )}
+      </View>
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.bg, padding: 16 },
-  backBtn: { alignSelf: 'flex-start', backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, marginBottom: 12 },
-  backText: { color: C.text, fontWeight: '700', fontSize: 13 },
-  headerTitle: { fontSize: 26, fontWeight: '800', color: C.text, marginTop: 4 },
-  headerSubtitle: { fontSize: 14, color: C.muted, marginBottom: 16 },
-  card: { backgroundColor: C.surface, borderRadius: 16, borderWidth: 1, borderColor: C.border, padding: 16, marginBottom: 14 },
-  exerciseName: { fontSize: 16, fontWeight: '700', color: C.text, marginBottom: 6 },
-  prValue: { fontSize: 22, fontWeight: '800', color: C.accent },
-  prSub: { fontSize: 14, fontWeight: '500', color: C.muted },
-  dateText: { fontSize: 12, color: C.muted, marginTop: 6 },
+const localStyles = StyleSheet.create({
+  card: {
+    backgroundColor: C.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: C.border,
+    padding: 16,
+    marginBottom: 12,
+  },
+  exerciseName: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: C.text,
+    marginBottom: 6,
+  },
+  prRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  prValue: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: C.accent,
+  },
+  prSub: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: C.muted,
+  },
+  badge: {
+    backgroundColor: C.light,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  badgeText: {
+    color: C.text,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  dateText: {
+    fontSize: 12,
+    color: C.muted,
+    marginTop: 8,
+  },
 });

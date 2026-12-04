@@ -71,19 +71,19 @@ export function DetailScreen({ app }: { app: WorkoutApp }) {
                   </View>
                 </View>
                 <View style={styles.tableHeader}>
-                  <Text style={styles.tableLabel}>SERIE</Text>
+                  <Text style={[styles.tableLabel, { flex: 0, width: 32 }]}>#</Text>
                   <Text style={styles.tableLabel}>KG</Text>
                   <Text style={styles.tableLabel}>REPS</Text>
                   <Text style={styles.tableLabel}>RPE</Text>
-                  <Text style={styles.tableLabel}>REC. SEC</Text>
+                  <Text style={styles.tableLabel}>REC.</Text>
                 </View>
                 {ex.sets.map((set, i) => (
                   <View key={set.id} style={styles.setRow}>
-                    <Text style={styles.setNumber}>{i + 1}</Text>
+                    <Text style={[styles.setNumber, { width: 32 }]}>#{i + 1}</Text>
                     <Text style={styles.tableLabel}>{set.weight || '—'}</Text>
                     <Text style={styles.tableLabel}>{set.reps || '—'}</Text>
                     <Text style={styles.tableLabel}>{set.rpe || '—'}</Text>
-                    <Text style={styles.tableLabel}>{set.rest || '—'}</Text>
+                    <Text style={styles.tableLabel}>{set.rest ? `${set.rest}s` : '—'}</Text>
                   </View>
                 ))}
               </View>

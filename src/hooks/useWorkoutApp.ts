@@ -1,10 +1,16 @@
-import { getLastExerciseSets } from '../logic/sessions';
 import { useEffect, useState } from 'react';
 import { Platform, Share } from 'react-native';
 import { DEFAULT_EXERCISES } from '../constants';
-import { getSessionVolume, makeSet, newId } from '../logic/sessions';
+import { getLastExerciseSets, getSessionVolume, makeSet, newId } from '../logic/sessions';
 import { computeExerciseStats } from '../logic/stats';
-import type { Exercise, LibraryExercise, SetData, WorkoutSession, WorkoutTemplate } from '../types';
+import type {
+  Exercise,
+  LibraryExercise,
+  ScreenName,
+  SetData,
+  WorkoutSession,
+  WorkoutTemplate,
+} from '../types';
 import { Alert } from '../utils/alert';
 
 import * as storage from '../storage/storage';
@@ -13,22 +19,36 @@ import { FREE_TEMPLATE_LIMIT } from '../premium/premium';
 import { fetchServerSubscription } from '../premium/subscription';
 
 export function useWorkoutApp() {
-  const [restRemaining, setRestRemaining] = useState<number | null>(null);
+  const [restEndAt, setRestEndAt] = useState<number | null>(null);
+  const [restRemaining, setRestRemainingState] = useState<number | null>(null);
 
-  useEffect(() => {
-    if (restRemaining === null) return;
-    if (restRemaining <= 0) {
-      setRestRemaining(null);
+  function setRestRemaining(seconds: number | null) {
+    if (seconds === null || seconds <= 0) {
+      setRestEndAt(null);
+      setRestRemainingState(null);
       return;
     }
-    const timer = setTimeout(() => setRestRemaining(r => (r !== null ? r - 1 : null)), 1000);
-    return () => clearTimeout(timer);
-  }, [restRemaining]);
+    setRestEndAt(Date.now() + seconds * 1000);
+    setRestRemainingState(Math.ceil(seconds));
+  }
 
+  useEffect(() => {
+    if (restEndAt === null) return;
+    const syncRemaining = () => {
+      const left = Math.ceil((restEndAt - Date.now()) / 1000);
+      if (left <= 0) {
+        setRestEndAt(null);
+        setRestRemainingState(null);
+      } else {
+        setRestRemainingState(left);
+      }
+    };
+    syncRemaining();
+    const interval = setInterval(syncRemaining, 500);
+    return () => clearInterval(interval);
+  }, [restEndAt]);
 
-  const [screen, setScreen] = useState<
-    'home' | 'workout' | 'detail' | 'history' | 'stats' | 'templates' | 'library' | 'data' | 'account'
-  >('home');
+  const [screen, setScreen] = useState<ScreenName>('home');
   const [workoutName, setWorkoutName] = useState('Allenamento');
   const [exerciseName, setExerciseName] = useState('');
   const [exercises, setExercises] = useState<Exercise[]>([]);
@@ -136,10 +156,14 @@ export function useWorkoutApp() {
   }
 
   function addSet(exerciseId: number) {
-    const id = nextId * 1000 + exerciseId;
-    setExercises(old => old.map(ex => ex.id !== exerciseId ? ex : {
-      ...ex,
-      sets: [...ex.sets, makeSet(id)],
+    setExercises(old => old.map(ex => {
+      if (ex.id !== exerciseId) return ex;
+      const maxSetId = ex.sets.reduce((max, s) => Math.max(max, s.id), 0);
+      const id = Math.max(nextId * 1000 + exerciseId, maxSetId + 1);
+      return {
+        ...ex,
+        sets: [...ex.sets, makeSet(id)],
+      };
     }));
     setNextId(n => n + 1);
   }
@@ -259,23 +283,7 @@ export function useWorkoutApp() {
   }
 
   function startFromTemplate(template: WorkoutTemplate) {
-    if (!storageReady) {
-      Alert.alert('Attendi', 'Stiamo caricando i tuoi allenamenti.');
-      return;
-    }
-    const fromTemplate: Exercise[] = template.exercises.map((e, i) => ({
-      id: i + 1,
-      name: e.name,
-      sets: Array.from({ length: Math.max(1, e.sets) }, (_, k) => makeSet((i + 1) * 100 + k)),
-    }));
-    setWorkoutName(template.name);
-    setEditingSessionId(null);
-    setSelectedSessionId(null);
-    setExercises(fromTemplate);
-    setExerciseName('');
-    setNextId(fromTemplate.length + 1);
-    setStartedAt(Date.now());
-    setScreen('workout');
+    startWorkoutFromTemplate(template);
   }
 
   function deleteTemplate(id: string) {
@@ -451,6 +459,7 @@ export function useWorkoutApp() {
       setSessions(updatedSessions);
       setExercises([]);
       setStartedAt(null);
+      setRestRemaining(null);
       setEditingSessionId(null);
       setSelectedSessionId(null);
       setScreen('home');
@@ -482,6 +491,7 @@ export function useWorkoutApp() {
           onPress: () => {
             setExercises([]);
             setStartedAt(null);
+            setRestRemaining(null);
             if (editingSessionId) {
               setEditingSessionId(null);
               setScreen('detail');
@@ -555,28 +565,35 @@ export function useWorkoutApp() {
   }, [cloud.user?.id]);
 
   
-  const startWorkoutFromTemplate = (template: any) => {
-    startWorkout();
-    setWorkoutName(template.name);
-    if (template.exercises) {
-      setExercises(
-        template.exercises.map((te: any, idx: number) => ({
-          id: Date.now() + idx,
-          name: te.name,
-          sets: (() => {
-            const prev = getLastExerciseSets(sessions, te.name);
-            return Array.from({ length: te.sets || 1 }, (_, i) => ({
-              id: Date.now() + idx * 100 + i,
-              weight: prev && prev[i] ? prev[i].weight : (prev && prev[0] ? prev[0].weight : ''),
-              reps: prev && prev[i] ? prev[i].reps : (prev && prev[0] ? prev[0].reps : ''),
-              rest: prev && prev[i] ? prev[i].rest : '90',
-              rpe: '',
-            }));
-          })(),
-        }))
-      );
+  function startWorkoutFromTemplate(template: WorkoutTemplate) {
+    if (!storageReady) {
+      Alert.alert('Attendi', 'Stiamo caricando i tuoi allenamenti.');
+      return;
     }
-  };
+    const fromTemplate: Exercise[] = (template.exercises || []).map((te, idx) => {
+      const exId = idx + 1;
+      const prev = getLastExerciseSets(sessions, te.name);
+      return {
+        id: exId,
+        name: te.name,
+        sets: Array.from({ length: Math.max(1, te.sets || 1) }, (_, i) => ({
+          id: exId * 100 + i,
+          weight: prev && prev[i] ? prev[i].weight : (prev && prev[0] ? prev[0].weight : ''),
+          reps: prev && prev[i] ? prev[i].reps : (prev && prev[0] ? prev[0].reps : ''),
+          rest: prev && prev[i] ? prev[i].rest : '90',
+          rpe: '',
+        })),
+      };
+    });
+    setWorkoutName(template.name);
+    setEditingSessionId(null);
+    setSelectedSessionId(null);
+    setExercises(fromTemplate);
+    setExerciseName('');
+    setNextId(fromTemplate.length + 1);
+    setStartedAt(Date.now());
+    setScreen('workout');
+  }
 
   
   return {

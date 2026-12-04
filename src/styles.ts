@@ -1,17 +1,24 @@
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { C } from './theme';
 
 export const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: C.bg },
   page: {
-    flexGrow: 1, alignItems: 'center',
-    paddingHorizontal: 20, paddingBottom: 40
+    flexGrow: 1,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingBottom: 110,
   },
   container: { width: '100%', maxWidth: 1050 },
   header: {
-    height: 70, flexDirection: 'row', alignItems: 'center',
+    minHeight: 56,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    borderBottomWidth: 1, borderBottomColor: C.border
+    borderBottomWidth: 1,
+    borderBottomColor: C.border,
+    gap: 8,
   },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   logo: {
@@ -73,10 +80,10 @@ export const styles = StyleSheet.create({
     borderBottomColor: C.border
   },
   activityIcon: { color: C.accent, fontSize: 20 },
-  activityInfo: { flex: 1 },
+  activityInfo: { flex: 1, minWidth: 0 },
   activityName: { color: C.text, fontSize: 13, fontWeight: '700' },
   activityDate: { color: C.muted, fontSize: 10, marginTop: 5 },
-  activityRight: { alignItems: 'flex-end' },
+  activityRight: { alignItems: 'flex-end', flexShrink: 0 },
   activityVolume: { color: C.text, fontSize: 12, fontWeight: '700' },
   activityUnit: { color: C.muted, fontSize: 9, marginTop: 4 },
   footer: {
@@ -91,45 +98,57 @@ export const styles = StyleSheet.create({
   input: {
     backgroundColor: C.surface, color: C.text,
     borderWidth: 1, borderColor: C.border,
-    borderRadius: 16, padding: 14, fontSize: 14, marginBottom: 18
+    borderRadius: 16, padding: 14,
+    fontSize: Platform.OS === 'web' ? 16 : 14, marginBottom: 18
   },
   exerciseCard: {
     backgroundColor: C.surface, borderWidth: 1,
     borderColor: C.border, borderRadius: 16,
-    padding: 14, marginBottom: 14
+    padding: 12, marginBottom: 14
   },
   exerciseHeader: {
     flexDirection: 'row', justifyContent: 'space-between',
-    alignItems: 'center', marginBottom: 16
+    alignItems: 'flex-start', marginBottom: 12, gap: 8
   },
   exerciseTitleRow: {
-    flexDirection: 'row', alignItems: 'center',
-    gap: 10, flex: 1
+    flexDirection: 'row', alignItems: 'flex-start',
+    gap: 10, flex: 1, minWidth: 0
   },
-  exerciseNumber: { color: C.accent, fontSize: 11, fontWeight: '800' },
+  exerciseNumber: { color: C.accent, fontSize: 11, fontWeight: '800', marginTop: 3 },
   exerciseTitle: { color: C.text, fontSize: 15, fontWeight: '700', flexShrink: 1 },
-  delete: { color: '#E58A8A', fontSize: 10, fontWeight: '700', padding: 4 },
+  delete: { color: '#EF4444', fontSize: 11, fontWeight: '700', padding: 4 },
   tableHeader: {
     flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'space-between', marginBottom: 7
+    marginBottom: 8, gap: 6, width: '100%'
   },
   tableLabel: {
-    color: C.muted, fontSize: 8,
-    fontWeight: '800', width: '16%', textAlign: 'center'
+    color: C.muted, fontSize: 10,
+    fontWeight: '800', flex: 1, minWidth: 0, textAlign: 'center',
+    letterSpacing: 0.6
   },
   setRow: {
     flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'space-between', marginBottom: 7, gap: 3
+    marginBottom: 8, gap: 6, width: '100%'
   },
   setNumber: {
     color: C.accent, fontSize: 12,
-    fontWeight: '800', width: '8%', textAlign: 'center'
+    fontWeight: '800', width: 28, textAlign: 'center',
+    flexShrink: 0
   },
   setInput: {
-    width: '16%', backgroundColor: C.light,
-    color: C.text, borderRadius: 7, paddingVertical: 9,
-    paddingHorizontal: 2, textAlign: 'center', fontSize: 12
+    flex: 1, minWidth: 0, backgroundColor: C.light,
+    color: C.text, borderWidth: 1, borderColor: C.border,
+    borderRadius: 10, paddingVertical: 9,
+    paddingHorizontal: 4, textAlign: 'center',
+    fontSize: Platform.OS === 'web' ? 16 : 14, fontWeight: '600'
   },
+  setRemoveBtn: {
+    width: 30, height: 36, borderRadius: 8,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    flexShrink: 0
+  },
+  setRemoveText: { color: '#EF4444', fontSize: 13, fontWeight: '800' },
   addSet: {
     borderTopWidth: 1, borderTopColor: C.border,
     paddingTop: 13, marginTop: 7

@@ -1,10 +1,5 @@
-// @ts-nocheck
-import { getProTemplates } from '../logic/sessions';
-import { TextInput } from 'react-native';
-import { C } from '../theme';
-import { calculatePlates } from '../logic/sessions';
 import React from 'react';
-import { ScrollView, Text, View, Pressable } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Stat } from '../components/Stat';
 import type { WorkoutApp } from '../hooks/useWorkoutApp';
 import { formatDuration, getSessionVolume } from '../logic/sessions';
@@ -21,7 +16,6 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
     startWorkout,
     startWorkoutFromTemplate,
     openSession,
-    totalVolume,
     totalMinutes,
     recordCount,
   } = app;
@@ -66,7 +60,7 @@ export function HomeScreen({ app }: { app: WorkoutApp }) {
           onPress={startWorkout}
           disabled={!storageReady}
         >
-          <View>
+          <View style={{ flex: 1, minWidth: 0, paddingRight: 12 }}>
             <Text style={styles.startEyebrow}>
               {storageReady ? 'PRONTO PER INIZIARE?' : 'CARICAMENTO IN CORSO'}
             </Text>

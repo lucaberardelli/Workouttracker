@@ -1,16 +1,29 @@
-// @ts-nocheck
 import React from 'react';
-import { ScrollView, Text, View, Pressable, TextInput } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Chip } from '../components/Chip';
 import { GROUPS } from '../constants';
 import type { WorkoutApp } from '../hooks/useWorkoutApp';
+import {
+  estimateOneRepMax,
+  formatRestTime,
+  getLastExercisePerformance,
+} from '../logic/sessions';
 import { styles } from '../styles';
 import { C } from '../theme';
-import { getLastExercisePerformance, estimateOneRepMax } from '../logic/sessions';
+
+const REST_PRESETS = [
+  { sec: 30, label: '30s' },
+  { sec: 60, label: '1m' },
+  { sec: 90, label: '1m30' },
+  { sec: 120, label: '2m' },
+  { sec: 180, label: '3m' },
+  { sec: 240, label: '4m' },
+];
 
 export function WorkoutScreen({ app }: { app: WorkoutApp }) {
   const {
     sessions,
+    editingSessionId,
     workoutName,
     setWorkoutName,
     exerciseName,
@@ -27,11 +40,17 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
     saveWorkoutAsTemplate,
     addTypedExercise,
     finishWorkout,
+    exitWorkout,
     totalSets,
     pickerSuggestions,
     restRemaining,
     setRestRemaining,
+    setScreen,
   } = app;
+
+  const previousSessions = editingSessionId
+    ? sessions.filter(s => s.id !== editingSessionId)
+    : sessions;
 
   return (
     <ScrollView
@@ -41,10 +60,12 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
     >
       <View style={styles.container}>
         <View style={styles.header}>
-          <Pressable onPress={() => app.setScreen('home')}>
+          <Pressable onPress={() => setScreen('home')} hitSlop={10}>
             <Text style={styles.back}>← Torna alla Home</Text>
           </Pressable>
-          <Text style={styles.brandPro}>NUOVA SESSIONE</Text>
+          <Text style={styles.brandPro}>
+            {editingSessionId ? 'MODIFICA SESSIONE' : 'NUOVA SESSIONE'}
+          </Text>
         </View>
 
         <View style={styles.greeting}>
@@ -64,118 +85,280 @@ export function WorkoutScreen({ app }: { app: WorkoutApp }) {
           placeholderTextColor={C.muted}
         />
 
-        <View style={[
-          styles.exerciseCard,
-          {
-            marginTop: 14,
-            marginBottom: 8,
-            paddingVertical: 14,
-            borderColor: restRemaining !== null ? C.accent : C.border,
-            borderWidth: restRemaining !== null ? 1.5 : 1,
-          }
-        ]}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <View>
-              <Text style={styles.label}>TIMER RECUPERO</Text>
-              <Text style={[styles.exerciseTitle, { fontSize: 24, fontWeight: '800', color: restRemaining !== null ? C.accent : C.text, marginTop: 2 }]}>
-                {restRemaining !== null
-                  ? `${Math.floor(restRemaining / 60)}:${String(restRemaining % 60).padStart(2, '0')}`
-                  : 'Pronto'}
+        {/* Timer di recupero globale (continua anche cambiando schermata) */}
+        <View
+          style={[
+            styles.exerciseCard,
+            {
+              marginTop: 2,
+              marginBottom: 8,
+              paddingVertical: 14,
+              borderColor: restRemaining !== null ? C.accent : C.border,
+              borderWidth: restRemaining !== null ? 1.5 : 1,
+            },
+          ]}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 12,
+              gap: 8,
+            }}
+          >
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.label, { marginBottom: 4 }]}>TIMER RECUPERO</Text>
+              <Text
+                style={[
+                  styles.exerciseTitle,
+                  {
+                    fontSize: 26,
+                    fontWeight: '800',
+                    color: restRemaining !== null ? C.accent : C.text,
+                  },
+                ]}
+              >
+                {restRemaining !== null ? formatRestTime(restRemaining) : 'Pronto'}
               </Text>
             </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, maxWidth: '65%', justifyContent: 'flex-end' }}>
-              {[30, 60, 90, 120, 180, 240].map(sec => (
-                <Pressable
-                  key={sec}
-                  style={[styles.chip, { paddingHorizontal: 8, paddingVertical: 4 }]}
-                  onPress={() => setRestRemaining(sec)}
-                >
-                  <Text style={[styles.chipText, { fontSize: 11 }]}>{sec >= 60 ? `${sec/60}m` : `${sec}s`}</Text>
-                </Pressable>
-              ))}
-              {restRemaining !== null && (
-                <Pressable
-                  style={[styles.chip, { paddingHorizontal: 8, paddingVertical: 4, borderColor: '#EF4444' }]}
-                  onPress={() => setRestRemaining(null)}
-                >
-                  <Text style={[styles.chipText, { color: '#EF4444', fontSize: 11 }]}>Stop</Text>
-                </Pressable>
-              )}
-            </View>
+            {restRemaining !== null ? (
+              <Pressable
+                style={[
+                  styles.chip,
+                  {
+                    paddingHorizontal: 14,
+                    paddingVertical: 8,
+                    borderWidth: 1,
+                    borderColor: '#EF4444',
+                    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+                  },
+                ]}
+                onPress={() => setRestRemaining(null)}
+              >
+                <Text style={[styles.chipText, { color: '#EF4444', fontWeight: '800', fontSize: 12 }]}>
+                  Stop
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {REST_PRESETS.map(preset => (
+              <Pressable
+                key={preset.sec}
+                style={[
+                  styles.chip,
+                  {
+                    paddingHorizontal: 11,
+                    paddingVertical: 7,
+                    borderWidth: 1,
+                    borderColor: C.border,
+                  },
+                ]}
+                onPress={() => setRestRemaining(preset.sec)}
+              >
+                <Text style={[styles.chipText, { fontSize: 12, fontWeight: '700' }]}>
+                  {preset.label}
+                </Text>
+              </Pressable>
+            ))}
           </View>
         </View>
 
-        {/* Sezione Esercizi */}
-        {exercises.map((ex, exIdx) => (
-          <View key={exIdx} style={styles.exerciseCard}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <Text style={styles.exerciseTitle}>{ex.name}</Text>
-              <Pressable onPress={() => setExercises(exercises.filter((_, i) => i !== exIdx))}>
-                <Text style={{ color: '#EF4444', fontWeight: '700' }}>Rimuovi</Text>
-              </Pressable>
-            </View>
+        <View style={styles.sectionRow}>
+          <Text style={styles.sectionTitle}>Esercizi</Text>
+          <Text style={styles.mutedSmall}>
+            {exercises.length} ESERCIZI · {totalSets} SERIE
+          </Text>
+        </View>
 
-            {ex.sets.map((set, setIdx) => (
-              <View key={setIdx} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 8 }}>
-                <Text style={{ color: C.text, fontWeight: '700', width: 24 }}>{setIdx + 1}</Text>
-                <TextInput
-                  style={[styles.input, { flex: 1, padding: 8 }]}
-                  placeholder="Kg"
-                  placeholderTextColor={C.muted}
-                  keyboardType="numeric"
-                  value={String(set.weight || '')}
-                  onChangeText={(val) => updateSet(exIdx, setIdx, 'weight', val)}
-                />
-                <TextInput
-                  style={[styles.input, { flex: 1, padding: 8 }]}
-                  placeholder="Reps"
-                  placeholderTextColor={C.muted}
-                  keyboardType="numeric"
-                  value={String(set.reps || '')}
-                  onChangeText={(val) => updateSet(exIdx, setIdx, 'reps', val)}
-                />
-                <Pressable onPress={() => removeSet(exIdx, setIdx)} style={{ padding: 6 }}>
-                  <Text style={{ color: '#EF4444', fontWeight: '700' }}>✕</Text>
+        {/* Lista esercizi della sessione */}
+        {exercises.map((ex, index) => {
+          const lastPerf = getLastExercisePerformance(previousSessions, ex.name);
+          const e1rm = estimateOneRepMax(ex.sets);
+
+          return (
+            <View key={ex.id} style={styles.exerciseCard}>
+              <View style={styles.exerciseHeader}>
+                <View style={styles.exerciseTitleRow}>
+                  <Text style={styles.exerciseNumber}>
+                    {String(index + 1).padStart(2, '0')}
+                  </Text>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.exerciseTitle}>{ex.name}</Text>
+                    {lastPerf ? (
+                      <Text style={[styles.activityDate, { color: C.accent, marginTop: 4 }]}>
+                        Ultima volta: {lastPerf}
+                      </Text>
+                    ) : null}
+                    {e1rm !== null ? (
+                      <Text style={[styles.activityDate, { marginTop: 2 }]}>
+                        1RM stimato oggi: {e1rm.toLocaleString('it-IT')} kg
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+                <Pressable
+                  onPress={() => setExercises(old => old.filter(x => x.id !== ex.id))}
+                  hitSlop={8}
+                  style={{ flexShrink: 0 }}
+                >
+                  <Text style={styles.delete}>Rimuovi</Text>
                 </Pressable>
               </View>
-            ))}
 
-            <Pressable onPress={() => addSet(exIdx)} style={{ alignSelf: 'flex-start', marginTop: 4, paddingVertical: 6 }}>
-              <Text style={{ color: C.accent, fontWeight: '700' }}>+ Aggiungi serie</Text>
-            </Pressable>
-          </View>
-        ))}
+              {/* Intestazione colonne allineata alla singola riga serie */}
+              <View style={styles.tableHeader}>
+                <Text style={[styles.tableLabel, { flex: 0, width: 28 }]}>#</Text>
+                <Text style={[styles.tableLabel, { flex: 1.25 }]}>KG</Text>
+                <Text style={[styles.tableLabel, { flex: 1 }]}>REPS</Text>
+                <Text style={[styles.tableLabel, { flex: 0.9 }]}>RPE</Text>
+                <View style={{ width: 30, flexShrink: 0 }} />
+              </View>
 
-        {/* Aggiunta nuovo esercizio */}
-        <View style={[styles.exerciseCard, { marginTop: 16 }]}>
+              {/* Righe serie: #1 | Kg | Reps | RPE | ✕ */}
+              {ex.sets.map((s, setIdx) => (
+                <View key={s.id} style={styles.setRow}>
+                  <Text style={styles.setNumber}>#{setIdx + 1}</Text>
+                  <TextInput
+                    style={[styles.setInput, { flex: 1.25 }]}
+                    value={s.weight}
+                    onChangeText={v => updateSet(ex.id, s.id, 'weight', v)}
+                    keyboardType="decimal-pad"
+                    placeholder="Kg"
+                    placeholderTextColor={C.muted}
+                    selectTextOnFocus
+                  />
+                  <TextInput
+                    style={[styles.setInput, { flex: 1 }]}
+                    value={s.reps}
+                    onChangeText={v => updateSet(ex.id, s.id, 'reps', v)}
+                    keyboardType="number-pad"
+                    placeholder="Reps"
+                    placeholderTextColor={C.muted}
+                    selectTextOnFocus
+                  />
+                  <TextInput
+                    style={[styles.setInput, { flex: 0.9 }]}
+                    value={s.rpe}
+                    onChangeText={v => updateSet(ex.id, s.id, 'rpe', v)}
+                    keyboardType="decimal-pad"
+                    placeholder="1-10"
+                    placeholderTextColor={C.muted}
+                    maxLength={4}
+                    selectTextOnFocus
+                  />
+                  <Pressable
+                    onPress={() => removeSet(ex.id, s.id)}
+                    style={styles.setRemoveBtn}
+                    hitSlop={6}
+                    accessibilityLabel={`Rimuovi serie ${setIdx + 1}`}
+                  >
+                    <Text style={styles.setRemoveText}>✕</Text>
+                  </Pressable>
+                </View>
+              ))}
+
+              <Pressable style={styles.addSet} onPress={() => addSet(ex.id)}>
+                <Text style={styles.addSetText}>+ Aggiungi serie</Text>
+              </Pressable>
+            </View>
+          );
+        })}
+
+        {/* Aggiunta esercizio con filtri muscolari e suggerimenti rapidi */}
+        <View style={styles.addExerciseCard}>
           <Text style={styles.label}>AGGIUNGI ESERCIZIO</Text>
           <TextInput
-            style={[styles.input, { marginTop: 8 }]}
+            style={styles.input}
             value={exerciseName}
             onChangeText={setExerciseName}
-            placeholder="Es. Panca piana"
+            placeholder="Cerca o scrivi esercizio (es. Panca piana)"
             placeholderTextColor={C.muted}
+            onSubmitEditing={addTypedExercise}
+            returnKeyType="done"
           />
-          <Pressable
-            onPress={() => {
-              if (exerciseName.trim()) {
-                addTypedExercise(exerciseName);
-                setExerciseName('');
-              }
-            }}
-            style={{ backgroundColor: C.accent, borderRadius: 10, padding: 12, alignItems: 'center', marginTop: 10 }}
-          >
-            <Text style={{ color: '#000', fontWeight: '800' }}>Aggiungi alla Sessione</Text>
+
+          <View style={styles.quickExercises}>
+            {['Tutti', ...GROUPS].map(g => (
+              <Chip
+                key={g}
+                label={g}
+                active={pickerGroup === g}
+                onPress={() => setPickerGroup(g)}
+              />
+            ))}
+          </View>
+
+          <View style={styles.quickExercises}>
+            {pickerSuggestions.map(e => (
+              <Pressable
+                key={`${e.group}-${e.name}`}
+                style={styles.chip}
+                onPress={() => addExercise(e.name)}
+              >
+                <Text style={styles.chipText}>+ {e.name}</Text>
+              </Pressable>
+            ))}
+            {pickerSuggestions.length === 0 ? (
+              <Text style={styles.empty}>
+                Nessun esercizio trovato: usa «Aggiungi esercizio personalizzato» per crearlo.
+              </Text>
+            ) : null}
+          </View>
+
+          <Pressable style={styles.secondaryButton} onPress={addTypedExercise}>
+            <Text style={styles.secondaryButtonText}>
+              Aggiungi esercizio personalizzato
+            </Text>
           </Pressable>
         </View>
 
-        {/* Pulsante Termina Allenamento */}
+        {/* Salva come scheda (Template) */}
         <Pressable
-          onPress={finishWorkout}
-          style={{ backgroundColor: '#10B981', borderRadius: 14, padding: 16, alignItems: 'center', marginTop: 24, marginBottom: 40 }}
+          style={[styles.secondaryButton, { marginTop: 18 }]}
+          onPress={() => {
+            void saveWorkoutAsTemplate();
+          }}
         >
-          <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 16 }}>Termina e Salva Allenamento</Text>
+          <Text style={styles.secondaryButtonText}>Salva come scheda (Template)</Text>
         </Pressable>
+
+        {/* Termina e salva allenamento */}
+        <Pressable
+          style={[styles.finishButton, saving && styles.disabledButton]}
+          onPress={() => {
+            void finishWorkout();
+          }}
+          disabled={saving}
+        >
+          <Text style={styles.finishText}>
+            {saving
+              ? 'Salvataggio in corso...'
+              : editingSessionId
+              ? 'Salva modifiche →'
+              : 'Termina e salva allenamento →'}
+          </Text>
+        </Pressable>
+
+        {exercises.length > 0 || editingSessionId ? (
+          <Pressable
+            style={[
+              styles.secondaryButton,
+              { marginTop: 12, borderColor: '#E58A8A' },
+            ]}
+            onPress={exitWorkout}
+          >
+            <Text style={[styles.secondaryButtonText, { color: '#E58A8A' }]}>
+              Annulla allenamento
+            </Text>
+          </Pressable>
+        ) : null}
+
+        <Text style={styles.footer}>
+          SALVATAGGIO LOCALE ATTIVO · I TUOI DATI VENGONO CONSERVATI
+        </Text>
       </View>
     </ScrollView>
   );
