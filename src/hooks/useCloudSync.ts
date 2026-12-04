@@ -308,6 +308,40 @@ export function useCloudSync(params: Params) {
     return { ok: true, message: 'Account creato. Controlla l’email per confermarlo, poi accedi.' };
   }
 
+  async function signInWithProvider(provider: 'google' | 'apple'): Promise<AuthResult> {
+    if (!supabase) return { ok: false, message: 'Il cloud non è configurato.' };
+    try {
+      const redirectTo =
+        Platform.OS === 'web' && typeof window !== 'undefined'
+          ? window.location.origin
+          : 'workouttrackerpro://auth-callback';
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo },
+      });
+      if (error) return { ok: false, message: friendlyError(error) };
+      return {
+        ok: true,
+        message: `Reindirizzamento a ${provider === 'google' ? 'Google' : 'Apple'} in corso…`,
+      };
+    } catch (error) {
+      return { ok: false, message: friendlyError(error) };
+    }
+  }
+
+  async function clearSavedConflicts(): Promise<void> {
+    const currentUser = userRef.current;
+    if (!currentUser) return;
+    await storage.clearConflicts(currentUser.id);
+    setConflictCount(0);
+  }
+
+  async function getSavedConflicts(): Promise<storage.ConflictRecord[]> {
+    const currentUser = userRef.current;
+    if (!currentUser) return [];
+    return storage.loadConflicts(currentUser.id);
+  }
+
   async function resetPassword(email: string): Promise<AuthResult> {
     if (!supabase) return { ok: false, message: 'Il cloud non è configurato.' };
     const clean = email.trim();
@@ -437,6 +471,9 @@ export function useCloudSync(params: Params) {
     passwordRecovery,
     signIn,
     signUp,
+    signInWithProvider,
+    clearSavedConflicts,
+    getSavedConflicts,
     resetPassword,
     updatePassword,
     signOut,

@@ -1,21 +1,33 @@
 import React from 'react';
-import { Text, Pressable } from 'react-native';
+import { Pressable, Text } from 'react-native';
 import { styles } from '../styles';
-import { C } from '../theme';
+import { useTheme } from '../theme';
 
 export function Chip({
-  label, active, onPress
+  label,
+  active,
+  onPress,
 }: {
   label: string;
   active?: boolean;
   onPress: () => void;
 }) {
+  const { palette } = useTheme();
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.chip, active && { backgroundColor: C.accent }]}
+      style={[
+        styles.chip,
+        { backgroundColor: active ? palette.accent : palette.light },
+      ]}
     >
-      <Text style={[styles.chipText, active && { color: '#11170D', fontWeight: '800' }]}>
+      <Text
+        style={[
+          styles.chipText,
+          { color: active ? palette.accentText : palette.text },
+          active && { fontWeight: '800' },
+        ]}
+      >
         {label}
       </Text>
     </Pressable>

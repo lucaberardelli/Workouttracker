@@ -8,6 +8,7 @@ export const makeSet = (id: number, overrides?: Partial<Omit<SetData, 'id'>>): S
   rest: overrides?.rest ?? '90',
   rpe: overrides?.rpe ?? '',
   completed: overrides?.completed ?? false,
+  toFailure: overrides?.toFailure ?? false,
 });
 
 export function getSessionVolume(session: WorkoutSession): number {
@@ -44,6 +45,8 @@ export function normalizeSessions(raw: unknown): WorkoutSession[] {
       name: typeof s.name === 'string' && s.name ? s.name : 'Allenamento',
       date: typeof s.date === 'string' && s.date ? s.date : new Date(0).toISOString(),
       durationSeconds: Number.isFinite(Number(s.durationSeconds)) ? Number(s.durationSeconds) : 0,
+      restSecondsTotal: Number.isFinite(Number(s.restSecondsTotal)) ? Number(s.restSecondsTotal) : undefined,
+      templateId: typeof s.templateId === 'string' ? s.templateId : undefined,
       exercises: rawExercises.map((rawEx, exIndex) => {
         const ex = (rawEx ?? {}) as Partial<Exercise>;
         const rawSets: unknown[] = Array.isArray(ex.sets) ? ex.sets : [];
@@ -51,6 +54,7 @@ export function normalizeSessions(raw: unknown): WorkoutSession[] {
           id: typeof ex.id === 'number' ? ex.id : exIndex + 1,
           name: typeof ex.name === 'string' && ex.name ? ex.name : 'Esercizio',
           notes: typeof ex.notes === 'string' ? ex.notes : undefined,
+          voiceNotes: Array.isArray(ex.voiceNotes) ? ex.voiceNotes : undefined,
           sets: rawSets.map((rawSet, setIndex) => {
             const st = (rawSet ?? {}) as Partial<SetData>;
             return {
@@ -60,6 +64,7 @@ export function normalizeSessions(raw: unknown): WorkoutSession[] {
               rest: String(st.rest ?? ''),
               rpe: String(st.rpe ?? ''),
               completed: Boolean(st.completed),
+              toFailure: Boolean(st.toFailure),
             };
           }),
         };

@@ -154,11 +154,24 @@ export function AccountScreen({ app }: { app: WorkoutApp }) {
             {cloud.conflictCount > 0 ? (
               <View style={styles.exerciseCard}>
                 <Text style={styles.exerciseTitle}>
-                  {cloud.conflictCount} {cloud.conflictCount === 1 ? 'versione conservata' : 'versioni conservate'}
+                  ⚠ {cloud.conflictCount}{' '}
+                  {cloud.conflictCount === 1
+                    ? 'conflitto di sincronizzazione archiviato'
+                    : 'conflitti di sincronizzazione archiviati'}
                 </Text>
                 <Text style={[styles.activityDate, { marginTop: 8 }]}>
-                  Una modifica fatta su un altro dispositivo era più recente di una tua modifica non ancora inviata, e ha vinto. La tua versione non è andata persa: è nel file creato da «Esporta i dati» (sezione Dati), sotto «overwrittenVersions».
+                  Una modifica più recente da un altro dispositivo ha vinto sul merge automatico. La tua versione locale è conservata nel backup JSON sotto «overwrittenVersions».
                 </Text>
+                <Pressable
+                  style={[styles.secondaryButton, { marginTop: 10 }]}
+                  onPress={() => {
+                    void cloud.clearSavedConflicts();
+                  }}
+                >
+                  <Text style={styles.secondaryButtonText}>
+                    Segna conflitti come risolti
+                  </Text>
+                </Pressable>
               </View>
             ) : null}
 
@@ -240,6 +253,34 @@ export function AccountScreen({ app }: { app: WorkoutApp }) {
             >
               <Text style={styles.secondaryButtonText}>Crea un account</Text>
             </Pressable>
+
+            {/* #91 Accesso rapido Google e Apple ID via Supabase OAuth */}
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              <Pressable
+                style={[styles.secondaryButton, { flex: 1, borderColor: C.border }]}
+                onPress={async () => {
+                  const res = await cloud.signInWithProvider('google');
+                  setMessage({ ok: res.ok, text: res.message });
+                }}
+                disabled={busy}
+              >
+                <Text style={[styles.secondaryButtonText, { color: C.text }]}>
+                  G · Google
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[styles.secondaryButton, { flex: 1, borderColor: C.border }]}
+                onPress={async () => {
+                  const res = await cloud.signInWithProvider('apple');
+                  setMessage({ ok: res.ok, text: res.message });
+                }}
+                disabled={busy}
+              >
+                <Text style={[styles.secondaryButtonText, { color: C.text }]}>
+                   · Apple ID
+                </Text>
+              </Pressable>
+            </View>
             <Pressable
               style={{ marginTop: 16, alignItems: 'center', paddingVertical: 6 }}
               onPress={() => { void handleForgotPassword(); }}

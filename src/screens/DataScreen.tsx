@@ -3,10 +3,14 @@ import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-na
 import { Stat } from '../components/Stat';
 import type { WorkoutApp } from '../hooks/useWorkoutApp';
 import { styles } from '../styles';
-import { C } from '../theme';
+import { C, useTheme } from '../theme';
+import { exportProgressPdfReport } from '../utils/pdfReport';
 
 export function DataScreen({ app }: { app: WorkoutApp }) {
+  const { palette } = useTheme();
   const {
+    preferences,
+    exerciseStats,
     setScreen,
     sessions,
     customExercises,
@@ -105,12 +109,31 @@ export function DataScreen({ app }: { app: WorkoutApp }) {
         ) : null}
 
         <Pressable
-          style={styles.finishButton}
+          style={[styles.finishButton, { backgroundColor: palette.accent }]}
           onPress={() => {
             void exportData();
           }}
         >
-          <Text style={styles.finishText}>Esporta backup (JSON)</Text>
+          <Text style={[styles.finishText, { color: palette.accentText }]}>
+            Esporta backup completo (JSON)
+          </Text>
+        </Pressable>
+
+        {/* #23 Esportazione PDF dei progressi */}
+        <Pressable
+          style={[styles.secondaryButton, { marginTop: 12, borderColor: palette.accent }]}
+          onPress={() => {
+            void exportProgressPdfReport({
+              sessions,
+              exerciseStats,
+              bodyMetrics,
+              unit: preferences.unit,
+            });
+          }}
+        >
+          <Text style={[styles.secondaryButtonText, { color: palette.accent }]}>
+            📄 Esporta Report Progressi (PDF / Stampa PT)
+          </Text>
         </Pressable>
 
         <Pressable

@@ -1,6 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Share } from 'react-native';
-import { DEFAULT_EXERCISES } from '../constants';
+import { DEFAULT_EXERCISES, DEFAULT_PREFERENCES } from '../constants';
+import { createTranslator } from '../i18n';
+import { computeBadges, computeDayStreak, computeWeeklyStreak } from '../logic/badges';
+import {
+  detectNewPRs,
+  getExerciseDefaultRest,
+  getLastExerciseNote,
+  getNextScheduledTemplate,
+} from '../logic/coaching';
 import {
   getLastExerciseSets,
   getSessionVolume,
@@ -14,12 +22,21 @@ import type {
   Exercise,
   LibraryExercise,
   ScreenName,
+  SessionSummary,
   SetData,
+  TemplateExercise,
+  UserPreferences,
+  VoiceNote,
   WorkoutSession,
   WorkoutTemplate,
 } from '../types';
 import { Alert } from '../utils/alert';
-import { playRestFinishedAlert, primeTimerAudio } from '../utils/sound';
+import {
+  playRestFinishedAlert,
+  primeTimerAudio,
+  triggerHaptic,
+} from '../utils/sound';
+import { parseNumeric } from '../utils/units';
 
 import * as storage from '../storage/storage';
 import { useCloudSync } from './useCloudSync';
@@ -27,12 +44,27 @@ import { FREE_TEMPLATE_LIMIT } from '../premium/premium';
 import { fetchServerSubscription } from '../premium/subscription';
 
 export function useWorkoutApp() {
+  const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
+  const prefsRef = useRef<UserPreferences>(DEFAULT_PREFERENCES);
+  prefsRef.current = preferences;
+
   const [restEndAt, setRestEndAt] = useState<number | null>(null);
+  const [restStartedAt, setRestStartedAt] = useState<number | null>(null);
   const [restRemaining, setRestRemainingState] = useState<number | null>(null);
   const [defaultRestSeconds, setDefaultRestSeconds] = useState<number>(90);
   const [autoStartRest, setAutoStartRest] = useState<boolean>(true);
+  const [restSecondsTotal, setRestSecondsTotal] = useState<number>(0);
+
+  function commitElapsedRest() {
+    if (restStartedAt !== null) {
+      const elapsed = Math.max(0, Math.floor((Date.now() - restStartedAt) / 1000));
+      setRestSecondsTotal(prev => prev + elapsed);
+      setRestStartedAt(null);
+    }
+  }
 
   function setRestRemaining(seconds: number | null) {
+    commitElapsedRest();
     if (seconds === null || seconds <= 0) {
       setRestEndAt(null);
       setRestRemainingState(null);
@@ -41,6 +73,7 @@ export function useWorkoutApp() {
     primeTimerAudio();
     const rounded = Math.ceil(seconds);
     setDefaultRestSeconds(rounded);
+    setRestStartedAt(Date.now());
     setRestEndAt(Date.now() + rounded * 1000);
     setRestRemainingState(rounded);
   }
@@ -53,7 +86,17 @@ export function useWorkoutApp() {
       if (left <= 0) {
         if (!finished) {
           finished = true;
-          playRestFinishedAlert();
+          const p = prefsRef.current;
+          playRestFinishedAlert(
+            p.soundPreset,
+            p.hapticsEnabled,
+            p.liveNotificationsEnabled
+          );
+          if (restStartedAt !== null) {
+            const elapsed = Math.max(0, Math.floor((Date.now() - restStartedAt) / 1000));
+            setRestSecondsTotal(prev => prev + elapsed);
+            setRestStartedAt(null);
+          }
         }
         setRestEndAt(null);
         setRestRemainingState(null);
@@ -68,6 +111,7 @@ export function useWorkoutApp() {
 
   const [screen, setScreen] = useState<ScreenName>('home');
   const [workoutName, setWorkoutName] = useState('Allenamento');
+  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [exerciseName, setExerciseName] = useState('');
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [nextId, setNextId] = useState(1);
@@ -86,16 +130,66 @@ export function useWorkoutApp() {
   const [detailBack, setDetailBack] = useState<'home' | 'history'>('home');
   const [selectedStatName, setSelectedStatName] = useState<string | null>(null);
   const [chartMode, setChartMode] = useState<'maxWeight' | 'volume'>('maxWeight');
+  const [showDraftResumeModal, setShowDraftResumeModal] = useState(false);
+  const [lastSessionSummary, setLastSessionSummary] = useState<SessionSummary | null>(null);
+  const [livePrBanner, setLivePrBanner] = useState<string | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
   // Tutte le funzioni Pro sono sbloccate in beta / uso personale (incluso Vercel Web).
   const [devOverridePremium, setDevOverridePremium] = useState<boolean | null>(true);
   const [serverPremium, setServerPremium] = useState<boolean>(false);
-  const isPremium = devOverridePremium !== null ? devOverridePremium : serverPremium;
+  const trialRemainingDays = useMemo(() => {
+    if (!preferences.trialStartedAt) return 0;
+    const elapsedDays = (Date.now() - preferences.trialStartedAt) / (24 * 60 * 60 * 1000);
+    return Math.max(0, Math.ceil(preferences.trialDays - elapsedDays));
+  }, [preferences.trialStartedAt, preferences.trialDays]);
+  const isPremium =
+    devOverridePremium !== null
+      ? devOverridePremium
+      : serverPremium || trialRemainingDays > 0;
   const setIsPremium = (v: boolean) => setDevOverridePremium(v);
   const [pickerGroup, setPickerGroup] = useState<string>('Tutti');
   const [libSearch, setLibSearch] = useState('');
   const [libGroup, setLibGroup] = useState<string>('Tutti');
   const [newExerciseName, setNewExerciseName] = useState('');
   const [newExerciseGroup, setNewExerciseGroup] = useState<string>('Petto');
+
+  function updatePreferences(patch: Partial<UserPreferences>) {
+    setPreferences(old => {
+      const next: UserPreferences = {
+        ...old,
+        ...patch,
+        exerciseRestOverrides: patch.exerciseRestOverrides
+          ? { ...old.exerciseRestOverrides, ...patch.exerciseRestOverrides }
+          : old.exerciseRestOverrides,
+      };
+      void storage.savePreferences(next).catch(err =>
+        console.error('Errore salvataggio preferenze:', err)
+      );
+      return next;
+    });
+  }
+
+  function setExerciseRestOverride(name: string, seconds: number) {
+    const key = name.trim().toLocaleLowerCase('it-IT');
+    if (!key || seconds <= 0) return;
+    updatePreferences({
+      exerciseRestOverrides: {
+        ...preferences.exerciseRestOverrides,
+        [key]: seconds,
+      },
+    });
+  }
+
+  function startFreeTrial(days: 7 | 14 = 14) {
+    updatePreferences({ trialStartedAt: Date.now(), trialDays: days });
+    setDevOverridePremium(true);
+    Alert.alert(
+      'Prova gratuita attivata!',
+      `Hai ${days} giorni di accesso completo a tutte le funzioni Workout Tracker Pro.`
+    );
+  }
+
+  const t = useMemo(() => createTranslator(preferences.language), [preferences.language]);
 
   useEffect(() => {
     let active = true;
@@ -108,6 +202,7 @@ export function useWorkoutApp() {
         setCustomExercises(data.customExercises);
         setTemplates(data.templates);
         setBodyMetrics(data.bodyMetrics);
+        setPreferences(data.preferences);
         if (data.workoutDraft) {
           setWorkoutName(data.workoutDraft.workoutName);
           setExercises(data.workoutDraft.exercises);
@@ -115,6 +210,10 @@ export function useWorkoutApp() {
           setStartedAt(data.workoutDraft.startedAt);
           setEditingSessionId(data.workoutDraft.editingSessionId);
           setDefaultRestSeconds(data.workoutDraft.defaultRestSeconds);
+          setRestSecondsTotal(data.workoutDraft.restSecondsTotal ?? 0);
+          setActiveTemplateId(data.workoutDraft.templateId ?? null);
+          // #98 Rilevamento automatico della sessione incompleta all'avvio
+          setShowDraftResumeModal(true);
         }
         if (data.sessionsError) {
           Alert.alert(
@@ -139,7 +238,7 @@ export function useWorkoutApp() {
     };
   }, []);
 
-  // Salvataggio automatico della bozza di allenamento attivo (così non si perde ricaricando su iPhone).
+  // Salvataggio automatico della bozza di allenamento attivo (#98)
   useEffect(() => {
     if (!storageReady) return;
     const hasActiveDraft =
@@ -158,10 +257,22 @@ export function useWorkoutApp() {
         startedAt,
         editingSessionId,
         defaultRestSeconds,
+        restSecondsTotal,
+        templateId: activeTemplateId,
         savedAt: Date.now(),
       })
       .catch(error => console.error('Errore salvataggio bozza allenamento:', error));
-  }, [storageReady, workoutName, exercises, nextId, startedAt, editingSessionId, defaultRestSeconds]);
+  }, [
+    storageReady,
+    workoutName,
+    exercises,
+    nextId,
+    startedAt,
+    editingSessionId,
+    defaultRestSeconds,
+    restSecondsTotal,
+    activeTemplateId,
+  ]);
 
   function startWorkout() {
     if (!storageReady) {
@@ -169,13 +280,26 @@ export function useWorkoutApp() {
       return;
     }
     setWorkoutName('Allenamento');
+    setActiveTemplateId(null);
     setEditingSessionId(null);
     setSelectedSessionId(null);
     setExercises([]);
     setExerciseName('');
     setNextId(1);
+    setRestSecondsTotal(0);
     setStartedAt(Date.now());
+    setShowDraftResumeModal(false);
     setScreen('workout');
+  }
+
+  function discardDraftNow() {
+    setExercises([]);
+    setStartedAt(null);
+    setActiveTemplateId(null);
+    setEditingSessionId(null);
+    setRestRemaining(null);
+    setRestSecondsTotal(0);
+    setShowDraftResumeModal(false);
   }
 
   function addExercise(name?: string) {
@@ -186,60 +310,163 @@ export function useWorkoutApp() {
     }
 
     const id = nextId;
+    const exRest = getExerciseDefaultRest(
+      cleanName,
+      allExercises,
+      preferences.exerciseRestOverrides,
+      defaultRestSeconds
+    );
     const prev = getLastExerciseSets(sessions, cleanName);
-    const firstSet = prev && prev[0]
-      ? makeSet(id * 100, {
-          weight: prev[0].weight,
-          reps: prev[0].reps,
-          rest: prev[0].rest || String(defaultRestSeconds),
-        })
-      : makeSet(id * 100, { rest: String(defaultRestSeconds) });
+    const lastNote = getLastExerciseNote(sessions, cleanName);
+    const libDefaultNote = allExercises.find(
+      e => e.name.trim().toLocaleLowerCase('it-IT') === cleanName.toLocaleLowerCase('it-IT')
+    )?.defaultNotes;
+
+    const firstSet =
+      prev && prev[0]
+        ? makeSet(id * 100, {
+            weight: prev[0].weight,
+            reps: prev[0].reps,
+            rest: String(exRest),
+          })
+        : makeSet(id * 100, { rest: String(exRest) });
 
     setExercises(old => [
       ...old,
       {
         id,
         name: cleanName,
+        notes: lastNote ?? libDefaultNote ?? undefined,
         sets: [firstSet],
       },
     ]);
     setNextId(id + 1);
     setExerciseName('');
+    triggerHaptic('select', preferences.hapticsEnabled);
   }
 
   function updateSet(
     exerciseId: number,
     setId: number,
-    field: Exclude<keyof SetData, 'id' | 'completed'>,
+    field: Exclude<keyof SetData, 'id' | 'completed' | 'toFailure'>,
     value: string
   ) {
-    setExercises(old => old.map(ex => ex.id !== exerciseId ? ex : {
-      ...ex,
-      sets: ex.sets.map(s => s.id !== setId ? s : { ...s, [field]: value }),
-    }));
+    setExercises(old =>
+      old.map(ex =>
+        ex.id !== exerciseId
+          ? ex
+          : {
+              ...ex,
+              sets: ex.sets.map(s => (s.id !== setId ? s : { ...s, [field]: value })),
+            }
+      )
+    );
   }
 
   function toggleSetCompleted(exerciseId: number, setId: number) {
-    let shouldStartTimer = false;
+    let restToStart: number | null = null;
+    let prMessage: string | null = null;
+
     setExercises(old =>
       old.map(ex => {
         if (ex.id !== exerciseId) return ex;
+        const exRest = getExerciseDefaultRest(
+          ex.name,
+          allExercises,
+          preferences.exerciseRestOverrides,
+          defaultRestSeconds
+        );
         return {
           ...ex,
           sets: ex.sets.map(s => {
             if (s.id !== setId) return s;
             const nextCompleted = !s.completed;
-            if (nextCompleted && autoStartRest) {
-              shouldStartTimer = true;
+            if (nextCompleted) {
+              if (autoStartRest) restToStart = exRest;
+              // Controllo PR live sulla serie appena completata (#17)
+              const w = parseNumeric(s.weight);
+              if (w > 0) {
+                const prevStat = exerciseStats.find(
+                  st =>
+                    st.name.trim().toLocaleLowerCase('it-IT') ===
+                    ex.name.trim().toLocaleLowerCase('it-IT')
+                );
+                if (!prevStat || w > prevStat.maxWeight) {
+                  prMessage = `🏆 Nuovo PR su ${ex.name}: ${s.weight} kg!`;
+                }
+              }
             }
             return { ...s, completed: nextCompleted };
           }),
         };
       })
     );
-    if (shouldStartTimer) {
-      setRestRemaining(defaultRestSeconds);
+
+    if (prMessage) {
+      triggerHaptic('pr', preferences.hapticsEnabled);
+      setLivePrBanner(prMessage);
+      setTimeout(() => setLivePrBanner(cur => (cur === prMessage ? null : cur)), 3600);
+    } else {
+      triggerHaptic('setComplete', preferences.hapticsEnabled);
     }
+
+    if (restToStart !== null) {
+      setRestRemaining(restToStart);
+    }
+  }
+
+  // #13 Gestione cedimento muscolare
+  function toggleSetFailure(exerciseId: number, setId: number) {
+    setExercises(old =>
+      old.map(ex =>
+        ex.id !== exerciseId
+          ? ex
+          : {
+              ...ex,
+              sets: ex.sets.map(s =>
+                s.id !== setId ? s : { ...s, toFailure: !s.toFailure }
+              ),
+            }
+      )
+    );
+    triggerHaptic('select', preferences.hapticsEnabled);
+  }
+
+  // #5 / #96 Applicazione rapida del carico suggerito
+  function applySuggestedWeight(exerciseId: number, weightKg: number) {
+    const val = String(weightKg);
+    setExercises(old =>
+      old.map(ex =>
+        ex.id !== exerciseId
+          ? ex
+          : {
+              ...ex,
+              sets: ex.sets.map(s => (s.completed ? s : { ...s, weight: val })),
+            }
+      )
+    );
+    triggerHaptic('select', preferences.hapticsEnabled);
+  }
+
+  // #7 Note vocali rapide
+  function addVoiceNote(exerciseId: number, note: VoiceNote) {
+    setExercises(old =>
+      old.map(ex =>
+        ex.id !== exerciseId
+          ? ex
+          : { ...ex, voiceNotes: [...(ex.voiceNotes ?? []), note] }
+      )
+    );
+  }
+
+  function removeVoiceNote(exerciseId: number, noteId: string) {
+    setExercises(old =>
+      old.map(ex =>
+        ex.id !== exerciseId
+          ? ex
+          : { ...ex, voiceNotes: (ex.voiceNotes ?? []).filter(n => n.id !== noteId) }
+      )
+    );
   }
 
   function updateExerciseNotes(exerciseId: number, notes: string) {
@@ -261,27 +488,42 @@ export function useWorkoutApp() {
     });
   }
 
-  function addSet(exerciseId: number) {
-    setExercises(old => old.map(ex => {
-      if (ex.id !== exerciseId) return ex;
-      const maxSetId = ex.sets.reduce((max, s) => Math.max(max, s.id), 0);
-      const id = Math.max(nextId * 1000 + exerciseId, maxSetId + 1);
-      const lastSet = ex.sets[ex.sets.length - 1];
-      const nextSet = lastSet
-        ? makeSet(id, {
-            weight: lastSet.weight,
-            reps: lastSet.reps,
-            rest: lastSet.rest || String(defaultRestSeconds),
-            rpe: '',
-            completed: false,
-          })
-        : makeSet(id, { rest: String(defaultRestSeconds) });
-      return {
-        ...ex,
-        sets: [...ex.sets, nextSet],
-      };
-    }));
+  function addSet(exerciseId: number, includeRpe = false) {
+    setExercises(old =>
+      old.map(ex => {
+        if (ex.id !== exerciseId) return ex;
+        const maxSetId = ex.sets.reduce((max, s) => Math.max(max, s.id), 0);
+        const id = Math.max(nextId * 1000 + exerciseId, maxSetId + 1);
+        const lastSet = ex.sets[ex.sets.length - 1];
+        const exRest = getExerciseDefaultRest(
+          ex.name,
+          allExercises,
+          preferences.exerciseRestOverrides,
+          defaultRestSeconds
+        );
+        const nextSet = lastSet
+          ? makeSet(id, {
+              weight: lastSet.weight,
+              reps: lastSet.reps,
+              rest: lastSet.rest || String(exRest),
+              rpe: includeRpe ? lastSet.rpe : '',
+              completed: false,
+              toFailure: false,
+            })
+          : makeSet(id, { rest: String(exRest) });
+        return {
+          ...ex,
+          sets: [...ex.sets, nextSet],
+        };
+      })
+    );
     setNextId(n => n + 1);
+  }
+
+  // #14 Duplica serie (copia peso, reps, RPE e recupero)
+  function duplicateLastSet(exerciseId: number) {
+    addSet(exerciseId, true);
+    triggerHaptic('select', preferences.hapticsEnabled);
   }
 
   function removeSet(exerciseId: number, setId: number) {
@@ -419,6 +661,29 @@ export function useWorkoutApp() {
     );
   }
 
+  async function addTemplateDirect(
+    name: string,
+    templateExercises: TemplateExercise[]
+  ): Promise<boolean> {
+    const cleanName = name.trim() || 'Scheda importata';
+    const cleanExercises = templateExercises
+      .filter(e => e.name.trim().length > 0)
+      .map(e => ({ name: e.name.trim(), sets: Math.max(1, e.sets || 3), targetReps: e.targetReps }));
+    if (cleanExercises.length === 0) return false;
+
+    const nameKey = cleanName.toLocaleLowerCase('it-IT');
+    const existing = templates.find(t => t.name.toLocaleLowerCase('it-IT') === nameKey);
+    const tpl: WorkoutTemplate = {
+      id: existing ? existing.id : newId(),
+      name: cleanName,
+      exercises: cleanExercises,
+    };
+    const updated = existing
+      ? templates.map(t => (t.id === existing.id ? tpl : t))
+      : [tpl, ...templates];
+    return persistTemplates(updated);
+  }
+
   function saveCustomExercises(list: LibraryExercise[]) {
     setCustomExercises(list);
     storage.saveCustomExercises(list).catch(error => {
@@ -427,7 +692,16 @@ export function useWorkoutApp() {
     });
   }
 
-  function addCustomExercise(name: string, group: string): boolean {
+  function addCustomExercise(
+    name: string,
+    group: string,
+    extra?: {
+      equipment?: string;
+      defaultRestSeconds?: number;
+      mediaUrl?: string;
+      defaultNotes?: string;
+    }
+  ): boolean {
     const clean = name.trim();
     if (!clean) {
       Alert.alert('Nome mancante', 'Inserisci il nome dell’esercizio.');
@@ -438,7 +712,21 @@ export function useWorkoutApp() {
       Alert.alert('Esercizio già presente', 'Esiste già un esercizio con questo nome nella libreria.');
       return false;
     }
-    saveCustomExercises([...customExercises, { name: clean, group, custom: true }]);
+    saveCustomExercises([
+      ...customExercises,
+      {
+        name: clean,
+        group,
+        custom: true,
+        equipment: extra?.equipment?.trim() || undefined,
+        defaultRestSeconds:
+          extra?.defaultRestSeconds && extra.defaultRestSeconds > 0
+            ? extra.defaultRestSeconds
+            : undefined,
+        mediaUrl: extra?.mediaUrl?.trim() || undefined,
+        defaultNotes: extra?.defaultNotes?.trim() || undefined,
+      },
+    ]);
     return true;
   }
 
@@ -473,12 +761,16 @@ export function useWorkoutApp() {
   async function addBodyMetric(
     weight: string,
     bodyFat: string,
-    waist: string
+    waist: string,
+    arms = '',
+    thighs = ''
   ): Promise<boolean> {
     const cleanWeight = weight.trim();
     const cleanFat = bodyFat.trim();
     const cleanWaist = waist.trim();
-    if (!cleanWeight && !cleanFat && !cleanWaist) {
+    const cleanArms = arms.trim();
+    const cleanThighs = thighs.trim();
+    if (!cleanWeight && !cleanFat && !cleanWaist && !cleanArms && !cleanThighs) {
       Alert.alert('Valori mancanti', 'Inserisci almeno un valore prima di salvare.');
       return false;
     }
@@ -488,6 +780,8 @@ export function useWorkoutApp() {
       weight: cleanWeight,
       bodyFat: cleanFat,
       waist: cleanWaist,
+      arms: cleanArms,
+      thighs: cleanThighs,
     };
     const updated = [entry, ...bodyMetrics];
     try {
@@ -724,41 +1018,82 @@ export function useWorkoutApp() {
     }
 
     const now = Date.now();
+    const extraRest =
+      restStartedAt !== null
+        ? Math.max(0, Math.floor((now - restStartedAt) / 1000))
+        : 0;
+    const totalRestForSession = restSecondsTotal + extraRest;
+    const durationSeconds = editingSessionId
+      ? (sessions.find(s => s.id === editingSessionId)?.durationSeconds ?? 0)
+      : startedAt
+      ? Math.max(1, Math.floor((now - startedAt) / 1000))
+      : 0;
+
     const session: WorkoutSession = {
       id: editingSessionId ?? newId(now),
       name: workoutName.trim() || 'Allenamento',
       date: editingSessionId
         ? (sessions.find(s => s.id === editingSessionId)?.date ?? new Date(now).toISOString())
         : new Date(now).toISOString(),
-      durationSeconds: editingSessionId
-        ? (sessions.find(s => s.id === editingSessionId)?.durationSeconds ?? 0)
-        : (startedAt ? Math.floor((now - startedAt) / 1000) : 0),
+      durationSeconds,
+      restSecondsTotal: Math.min(durationSeconds, totalRestForSession),
+      templateId: activeTemplateId ?? undefined,
       exercises: exercises.map(ex => ({
         ...ex,
         sets: ex.sets.map(set => ({ ...set })),
       })),
     };
 
+    const previousSessions = editingSessionId
+      ? sessions.filter(s => s.id !== editingSessionId)
+      : sessions;
+    const newPRs = detectNewPRs(previousSessions, session.exercises);
+
     const updatedSessions = editingSessionId
-      ? sessions.map(old => old.id === editingSessionId ? session : old)
+      ? sessions.map(old => (old.id === editingSessionId ? session : old))
       : [session, ...sessions];
 
     try {
       setSaving(true);
       await storage.saveSessions(updatedSessions);
 
+      const wasEditing = Boolean(editingSessionId);
       setSessions(updatedSessions);
       setExercises([]);
       setStartedAt(null);
+      setActiveTemplateId(null);
       setRestRemaining(null);
+      setRestSecondsTotal(0);
       setEditingSessionId(null);
       setSelectedSessionId(null);
       setScreen('home');
 
-      Alert.alert(
-        editingSessionId ? 'Modifiche salvate!' : 'Allenamento salvato!',
-        `${editingSessionId ? 'La sessione è stata aggiornata.' : 'La sessione è stata salvata sul dispositivo.'}\n\n${session.exercises.length} esercizi · ${session.exercises.reduce((n, ex) => n + ex.sets.length, 0)} serie`
-      );
+      if (wasEditing) {
+        Alert.alert(
+          'Modifiche salvate!',
+          `La sessione è stata aggiornata.\n\n${session.exercises.length} esercizi · ${session.exercises.reduce((n, ex) => n + ex.sets.length, 0)} serie`
+        );
+      } else {
+        // #10 + #56 Schermata celebrativa di fine allenamento con breakdown tempi e PR
+        const restSecs = Math.min(durationSeconds, totalRestForSession);
+        const execSecs = Math.max(0, durationSeconds - restSecs);
+        const sessionSets = session.exercises.reduce((n, ex) => n + ex.sets.length, 0);
+        const sessionDoneSets = session.exercises.reduce(
+          (n, ex) => n + ex.sets.filter(st => st.completed).length,
+          0
+        );
+        triggerHaptic(newPRs.length > 0 ? 'pr' : 'setComplete', preferences.hapticsEnabled);
+        setLastSessionSummary({
+          session,
+          durationSeconds,
+          restSeconds: restSecs,
+          executionSeconds: execSecs,
+          totalSets: sessionSets,
+          completedSets: sessionDoneSets > 0 ? sessionDoneSets : sessionSets,
+          totalVolumeKg: getSessionVolume(session),
+          newPRs,
+        });
+      }
     } catch (error) {
       console.error('Errore nel salvataggio:', error);
       Alert.alert(
@@ -829,6 +1164,10 @@ export function useWorkoutApp() {
   const exerciseStats = computeExerciseStats(sessions);
   const recordCount = exerciseStats.filter(s => s.maxWeight > 0).length;
   const selectedStat = exerciseStats.find(s => s.name === selectedStatName) ?? null;
+  const nextScheduledTemplate = getNextScheduledTemplate(templates, sessions);
+  const badges = computeBadges({ sessions, templates, bodyMetrics });
+  const dayStreak = computeDayStreak(sessions);
+  const weekStreak = computeWeeklyStreak(sessions);
   const pickerSuggestions = allExercises
     .filter(e =>
       (pickerGroup === 'Tutti' || e.group === pickerGroup) &&
@@ -868,32 +1207,59 @@ export function useWorkoutApp() {
     const fromTemplate: Exercise[] = (template.exercises || []).map((te, idx) => {
       const exId = idx + 1;
       const prev = getLastExerciseSets(sessions, te.name);
+      const lastNote = getLastExerciseNote(sessions, te.name);
+      const exRest = getExerciseDefaultRest(
+        te.name,
+        allExercises,
+        preferences.exerciseRestOverrides,
+        defaultRestSeconds
+      );
       return {
         id: exId,
         name: te.name,
+        notes: lastNote ?? undefined,
         sets: Array.from({ length: Math.max(1, te.sets || 1) }, (_, i) => ({
           id: exId * 100 + i,
-          weight: prev && prev[i] ? prev[i].weight : (prev && prev[0] ? prev[0].weight : ''),
-          reps: prev && prev[i] ? prev[i].reps : (prev && prev[0] ? prev[0].reps : ''),
-          rest: prev && prev[i] ? prev[i].rest : '90',
+          weight: prev && prev[i] ? prev[i].weight : prev && prev[0] ? prev[0].weight : '',
+          reps: prev && prev[i] ? prev[i].reps : prev && prev[0] ? prev[0].reps : '',
+          rest: String(exRest),
           rpe: '',
+          completed: false,
+          toFailure: false,
         })),
       };
     });
     setWorkoutName(template.name);
+    setActiveTemplateId(template.id);
     setEditingSessionId(null);
     setSelectedSessionId(null);
     setExercises(fromTemplate);
     setExerciseName('');
     setNextId(fromTemplate.length + 1);
+    setRestSecondsTotal(0);
     setStartedAt(Date.now());
+    setShowDraftResumeModal(false);
     setScreen('workout');
   }
 
-  
   return {
+    preferences,
+    updatePreferences,
+    setExerciseRestOverride,
+    t,
+    trialRemainingDays,
+    startFreeTrial,
+    showDraftResumeModal,
+    setShowDraftResumeModal,
+    discardDraftNow,
+    lastSessionSummary,
+    setLastSessionSummary,
+    livePrBanner,
+    showOnboarding,
+    setShowOnboarding,
     restRemaining,
     setRestRemaining,
+    restSecondsTotal,
     defaultRestSeconds,
     setDefaultRestSeconds,
     autoStartRest,
@@ -958,9 +1324,14 @@ export function useWorkoutApp() {
     addExercise,
     updateSet,
     toggleSetCompleted,
+    toggleSetFailure,
+    applySuggestedWeight,
+    addVoiceNote,
+    removeVoiceNote,
     updateExerciseNotes,
     moveExercise,
     addSet,
+    duplicateLastSet,
     removeSet,
     openSession,
     editSession,
@@ -968,6 +1339,7 @@ export function useWorkoutApp() {
     deleteSession,
     persistTemplates,
     saveWorkoutAsTemplate,
+    addTemplateDirect,
     startFromTemplate,
     deleteTemplate,
     saveCustomExercises,
@@ -993,6 +1365,10 @@ export function useWorkoutApp() {
     selectedStat,
     pickerSuggestions,
     libraryFiltered,
+    nextScheduledTemplate,
+    badges,
+    dayStreak,
+    weekStreak,
   };
 }
 

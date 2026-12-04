@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   STORAGE_KEY, CUSTOM_EXERCISES_KEY, TEMPLATES_KEY,
-  BODY_METRICS_KEY, WORKOUT_DRAFT_KEY,
+  BODY_METRICS_KEY, WORKOUT_DRAFT_KEY, PREFERENCES_KEY,
+  DEFAULT_PREFERENCES,
   SCHEMA_VERSION_KEY, PRE_MIGRATION_BACKUP_KEY, CORRUPT_BACKUP_KEY,
 } from '../constants';
 import type {
@@ -10,6 +11,7 @@ import type {
   Exercise,
   LibraryExercise,
   SetData,
+  UserPreferences,
   WorkoutSession,
   WorkoutTemplate,
 } from '../types';
@@ -30,6 +32,7 @@ export type LoadedData = {
   templates: WorkoutTemplate[];
   bodyMetrics: BodyMetricEntry[];
   workoutDraft: ActiveWorkoutDraft | null;
+  preferences: UserPreferences;
   sessionsError: boolean;
 };
 
@@ -81,7 +84,18 @@ async function loadCustomExercises(): Promise<LibraryExercise[]> {
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter(e => !!e && typeof e.name === 'string' && typeof e.group === 'string')
-      .map(e => ({ name: String(e.name), group: String(e.group), custom: true }));
+      .map(e => ({
+        name: String(e.name),
+        group: String(e.group),
+        custom: true,
+        equipment: typeof e.equipment === 'string' ? e.equipment : undefined,
+        defaultRestSeconds:
+          typeof e.defaultRestSeconds === 'number' && e.defaultRestSeconds > 0
+            ? e.defaultRestSeconds
+            : undefined,
+        mediaUrl: typeof e.mediaUrl === 'string' ? e.mediaUrl : undefined,
+        defaultNotes: typeof e.defaultNotes === 'string' ? e.defaultNotes : undefined,
+      }));
   } catch (error) {
     console.error('Errore nel caricamento degli esercizi personalizzati:', error);
     return [];
@@ -122,6 +136,8 @@ export function normalizeBodyMetrics(raw: unknown): BodyMetricEntry[] {
         weight: String(m.weight ?? ''),
         bodyFat: String(m.bodyFat ?? ''),
         waist: String(m.waist ?? ''),
+        arms: typeof m.arms === 'string' ? m.arms : '',
+        thighs: typeof m.thighs === 'string' ? m.thighs : '',
       };
     });
 }
@@ -151,6 +167,7 @@ async function loadWorkoutDraft(): Promise<ActiveWorkoutDraft | null> {
         id: typeof ex.id === 'number' ? ex.id : exIdx + 1,
         name: typeof ex.name === 'string' && ex.name ? ex.name : 'Esercizio',
         notes: typeof ex.notes === 'string' ? ex.notes : undefined,
+        voiceNotes: Array.isArray(ex.voiceNotes) ? ex.voiceNotes : undefined,
         sets: rawSets.map((rawSet, setIdx) => {
           const st = (rawSet ?? {}) as Partial<SetData>;
           return {
@@ -160,6 +177,7 @@ async function loadWorkoutDraft(): Promise<ActiveWorkoutDraft | null> {
             rest: String(st.rest ?? '90'),
             rpe: String(st.rpe ?? ''),
             completed: Boolean(st.completed),
+            toFailure: Boolean(st.toFailure),
           };
         }),
       };
@@ -174,12 +192,37 @@ async function loadWorkoutDraft(): Promise<ActiveWorkoutDraft | null> {
       startedAt: typeof parsed.startedAt === 'number' ? parsed.startedAt : null,
       editingSessionId: typeof parsed.editingSessionId === 'string' ? parsed.editingSessionId : null,
       defaultRestSeconds: typeof parsed.defaultRestSeconds === 'number' && parsed.defaultRestSeconds > 0 ? parsed.defaultRestSeconds : 90,
+      restSecondsTotal: typeof parsed.restSecondsTotal === 'number' ? parsed.restSecondsTotal : 0,
+      templateId: typeof parsed.templateId === 'string' ? parsed.templateId : null,
       savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : Date.now(),
     };
   } catch (error) {
     console.error('Errore nel caricamento della bozza allenamento:', error);
     return null;
   }
+}
+
+async function loadPreferences(): Promise<UserPreferences> {
+  try {
+    const raw = await AsyncStorage.getItem(PREFERENCES_KEY);
+    if (!raw) return DEFAULT_PREFERENCES;
+    const parsed = JSON.parse(raw) as Partial<UserPreferences>;
+    return {
+      ...DEFAULT_PREFERENCES,
+      ...(parsed ?? {}),
+      exerciseRestOverrides: {
+        ...DEFAULT_PREFERENCES.exerciseRestOverrides,
+        ...(parsed?.exerciseRestOverrides ?? {}),
+      },
+    };
+  } catch (error) {
+    console.error('Errore nel caricamento delle preferenze:', error);
+    return DEFAULT_PREFERENCES;
+  }
+}
+
+export async function savePreferences(prefs: UserPreferences): Promise<void> {
+  await AsyncStorage.setItem(PREFERENCES_KEY, JSON.stringify(prefs));
 }
 
 export async function loadAllData(): Promise<LoadedData> {
@@ -201,7 +244,16 @@ export async function loadAllData(): Promise<LoadedData> {
   const templates = await loadTemplates();
   const bodyMetrics = await loadBodyMetrics();
   const workoutDraft = await loadWorkoutDraft();
-  return { sessions, customExercises, templates, bodyMetrics, workoutDraft, sessionsError };
+  const preferences = await loadPreferences();
+  return {
+    sessions,
+    customExercises,
+    templates,
+    bodyMetrics,
+    workoutDraft,
+    preferences,
+    sessionsError,
+  };
 }
 
 export async function saveSessions(list: WorkoutSession[]): Promise<void> {
